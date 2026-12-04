@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from ...interface import Query, Response
 from ...registry import register_system
 from ...usage import UsageEvent
-from ..mubit.system import DEFAULT_MODEL, MubitMemorySystem
+from ..mubit.system import MubitMemorySystem
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,7 @@ class MubitGenAISystem(MubitMemorySystem):
         max_tokens: Optional[int] = None,
         share_scope: str = "run",
         temperature: float = 0.0,
+        learnings_enabled: Optional[bool] = None,
     ):
         # Override the default model BEFORE super().__init__ so the client and
         # metadata pick it up. We pass it explicitly to avoid the base default.
@@ -58,6 +59,7 @@ class MubitGenAISystem(MubitMemorySystem):
             system_prompt=system_prompt,
             max_tokens=max_tokens,
             share_scope=share_scope,
+            learnings_enabled=learnings_enabled,
         )
         self.temperature = temperature
         self._genai_client = None
@@ -90,8 +92,12 @@ class MubitGenAISystem(MubitMemorySystem):
         """Override to use google-genai SDK with response_schema."""
         self.interaction_count += 1
 
-        retrieved = self._retrieve_lessons(query)
-        query_content = self._inject_memory(query.prompt, retrieved)
+        if self.learnings_enabled:
+            retrieved = self._retrieve_lessons(query)
+            query_content = self._inject_memory(query.prompt, retrieved)
+        else:
+            retrieved = []
+            query_content = query.prompt
 
         self._add_message("user", query_content)
 
@@ -132,6 +138,8 @@ class MubitGenAISystem(MubitMemorySystem):
             metadata={
                 "interaction_count": self.interaction_count,
                 "system_type": "mubit_genai",
+                "mode": "learnings" if self.learnings_enabled else "pure_proxy",
+                "learnings_enabled": self.learnings_enabled,
                 "model": self.model,
                 "llm_backend": "google-genai",
                 "mubit_run_id": self._run_id,

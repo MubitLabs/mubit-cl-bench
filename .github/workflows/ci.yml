@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    # Public repo: strictly use GitHub-hosted ubuntu-latest runners.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Ruff lint check
+        run: uv run --with pydantic --with pytest --with ruff ruff check .
+
+      - name: Bytecode compile check
+        run: python3 -m py_compile systems/*/*.py scripts/*.py tests/*.py
+
+      - name: Run offline unit & hygiene tests
+        run: uv run --with pydantic --with pytest pytest -v
+
+      - name: Verify result artifact analysis
+        run: python3 scripts/analyze_results.py

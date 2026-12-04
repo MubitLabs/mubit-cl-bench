@@ -4,15 +4,21 @@ Usage: python3 scripts/significance_analysis.py  (run inside a clone of
 pgasawa/continual-learning-bench; reads final_results/runs/*/task_artifacts.json.gz)
 A gain is flagged n.s. when |gain| < 2 x std of the 5 stateful run means.
 """
-import gzip, json, statistics, glob, os
+import glob
+import gzip
+import json
+import statistics
+
 
 def outcomes(t):
     base = t['baseline_trace'].get('instance_outcomes') or []
     runs = []
     for r in t.get('run_traces') or []:
         o = (r.get('trace') or {}).get('instance_outcomes') or []
-        if o: runs.append([x['reward'] for x in o])
+        if o:
+            runs.append([x['reward'] for x in o])
     return [x['reward'] for x in base], runs
+
 
 for task in ['cohort_studies', 'codebase_adaptation', 'sales_prediction']:
     print(f"\n=== {task} ===")
@@ -20,9 +26,11 @@ for task in ['cohort_studies', 'codebase_adaptation', 'sales_prediction']:
         system = path.split('/')[-2]
         data = json.load(gzip.open(path))
         t = data.get(task)
-        if not t: continue
+        if not t:
+            continue
         base, runs = outcomes(t)
-        if not base or not runs: continue
+        if not base or not runs:
+            continue
         r_sl = statistics.mean(base)
         run_means = [statistics.mean(r) for r in runs]
         gain = statistics.mean(run_means) - r_sl

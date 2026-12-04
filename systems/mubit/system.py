@@ -1,19 +1,26 @@
 """
 Mubit memory-backed continual learning system.
 
-Uses a running Mubit instance (typed cognitive memory store) for cross-instance
-learning. After each task instance completes, the system writes a distilled
-**lesson** summarising what was observed and its outcome; before producing each
-action it retrieves the most relevant prior lessons and injects them into the
-prompt as an opponent/environment model.
+Uses a Mubit Workspace (Memory Store) for cross-instance learning. In Core
+Mubit's default **Pure Proxy** mode (``learnings_enabled=False``), prompts pass
+through with zero modified tokens. When **Learnings** are enabled (the mode
+evaluated on CL-Bench via ``learnings_enabled=True`` or ``MUBIT_LEARNINGS=on``),
+after each task instance completes the system writes a distilled **lesson**
+summarising what was observed and its outcome; before producing each action it
+retrieves the most relevant prior lessons and injects them into the prompt as
+an opponent/environment model.
 
 This mirrors the mem0 system shape (retrieval-injected-into-prompt) but swaps
 mem0's qdrant+LLM-extraction for Mubit's typed-memory + semantic recall, and
 mirrors icl_notepad's instance-boundary clearing discipline.
 
 Configuration:
-  MUBIT_API_KEY   API key for the Mubit instance (required).
-  MUBIT_ENDPOINT  HTTP endpoint (default http://127.0.0.1:3320).
+  MUBIT_API_KEY    Inference Key for the Mubit Workspace
+                   (format: mbt_<cell>_<key_id>_<secret>, required).
+  MUBIT_ENDPOINT   HTTP endpoint (default https://api.mubit.ai; local dev
+                   http://127.0.0.1:3000).
+  MUBIT_LEARNINGS  Optional toggle ("on"/"off", default "on" for CL-Bench
+                   assistive evaluation; "off" runs Pure Proxy mode).
 """
 
 from __future__ import annotations
@@ -46,8 +53,29 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 DEFAULT_MODEL = "gemini/gemini-2.5-flash"
-DEFAULT_ENDPOINT = "http://127.0.0.1:3320"
+DEFAULT_ENDPOINT = "https://api.mubit.ai"
 DEFAULT_TOP_K = 6
+
+
+def _resolve_learnings_enabled(explicit: Optional[bool]) -> bool:
+    """Resolve Pure Proxy (False) vs opt-in Learnings (True) toggle.
+
+    Core Mubit defaults to Pure Proxy (``learnings_enabled=False``) for
+    production traffic; CL-Bench assistive evaluation exercises opt-in
+    Learnings (``True`` by default unless disabled via ``explicit=False``
+    or ``MUBIT_LEARNINGS=off``).
+    """
+    if explicit is not None:
+        return bool(explicit)
+    raw = os.environ.get("MUBIT_LEARNINGS")
+    if raw is None:
+        return True
+    val = raw.strip().lower()
+    if val in ("0", "false", "off", "no"):
+        return False
+    if val in ("1", "true", "on", "yes"):
+        return True
+    return True
 
 RESPONSE_SYSTEM_PROMPT = """\
 You are an agent working on a continual learning benchmark task. You have \
@@ -146,7 +174,6 @@ def _distill_codebase_lesson(
         if m and m.group(1).strip():
             subject = m.group(1).strip()[:140]
 
-    all_actions = " \n".join(a for a, _ in episode)
     all_feedback = " \n".join(f for _, f in episode)
 
     # Commands actually executed across the WHOLE episode, deduped. Actions
@@ -330,10 +357,6 @@ def _distill_generic_lesson(prompt: str, action_str: str, feedback: str) -> str:
     feedback_short = feedback[:200] if feedback else ""
     return f"Prior instance feedback: {feedback_short}. My action: {action_short}"
 
-    # Build a concise strategic summary
-    parts = [f"Opponent {opponent}:"]
-    return ". ".join(parts)
-
 
 def _build_retrieval_key(
     prompt: str, last_turn_feedback: Optional[str], first_prompt: Optional[str] = None
@@ -400,6 +423,7 @@ class MubitMemorySystem(ContinualLearningSystem):
         system_prompt: str = "",
         max_tokens: Optional[int] = None,
         share_scope: str = "run",
+        learnings_enabled: Optional[bool] = None,
     ):
         """
         Args:
@@ -409,12 +433,15 @@ class MubitMemorySystem(ContinualLearningSystem):
             max_tokens: Optional max output tokens for the LLM.
             share_scope: Lesson scope for Mubit writes ("run" | "session" |
                 "global"). "run" keeps lessons within the current run_id only.
+            learnings_enabled: Enable opt-in Learnings retrieval/distillation
+                (True) or run in zero-mutation Pure Proxy mode (False).
         """
         self.model = model
         self.top_k = top_k
         self.user_system_prompt = system_prompt
         self.max_tokens = max_tokens
         self.share_scope = share_scope
+        self.learnings_enabled: bool = _resolve_learnings_enabled(learnings_enabled)
 
         # Conversation context (within current instance only).
         self.messages: list[dict[str, str]] = []
@@ -441,7 +468,7 @@ class MubitMemorySystem(ContinualLearningSystem):
         self._instance_first_prompt: Optional[str] = None
 
         # Mubit client + run scoping (lazily connected so the class can be
-        # introspected/imported without a running instance).
+        # introspected/imported without a live Workspace).
         self._client = None
         self._run_id: Optional[str] = None
         self._connect_client()
@@ -449,7 +476,7 @@ class MubitMemorySystem(ContinualLearningSystem):
     # ---- Mubit connection ----
 
     def _connect_client(self) -> None:
-        """Connect to the Mubit instance and assign a fresh run_id."""
+        """Connect to the Mubit Workspace and assign a fresh run_id."""
         api_key = os.environ.get("MUBIT_API_KEY")
         endpoint = os.environ.get("MUBIT_ENDPOINT", DEFAULT_ENDPOINT)
         if not api_key:
@@ -506,19 +533,23 @@ class MubitMemorySystem(ContinualLearningSystem):
         )
         qs = ""
         retrieved = []
-        if _is_codebase and self._at_instance_boundary:
-            # v4: tiny curated quickstart at instance start ONLY — atomic,
-            # non-directive facts (tests/layout/submit). Per-turn episode
-            # narratives (v3.2) doubled hard-issue recovery but regressed
-            # solvable issues by overriding the agent's own plan.
-            qs = self._codebase_quickstart(query)
-        if _is_codebase:
-            query_content = self._inject_quickstart(query.prompt, qs)
-        elif self._at_instance_boundary:
-            retrieved = self._retrieve_lessons(query)
-            query_content = self._inject_memory(query.prompt, retrieved)
-        else:
+        if not self.learnings_enabled:
+            # Pure Proxy mode: zero modified prompt tokens, no Learnings injection.
             query_content = query.prompt
+        else:
+            if _is_codebase and self._at_instance_boundary:
+                # v4: tiny curated quickstart at instance start ONLY — atomic,
+                # non-directive facts (tests/layout/submit). Per-turn episode
+                # narratives (v3.2) doubled hard-issue recovery but regressed
+                # solvable issues by overriding the agent's own plan.
+                qs = self._codebase_quickstart(query)
+            if _is_codebase:
+                query_content = self._inject_quickstart(query.prompt, qs)
+            elif self._at_instance_boundary:
+                retrieved = self._retrieve_lessons(query)
+                query_content = self._inject_memory(query.prompt, retrieved)
+            else:
+                query_content = query.prompt
         if self._at_instance_boundary:
             # Anchor prompt for this instance (task brief lives only here).
             self._instance_first_prompt = query.prompt
@@ -558,6 +589,8 @@ class MubitMemorySystem(ContinualLearningSystem):
             metadata={
                 "interaction_count": self.interaction_count,
                 "system_type": "mubit",
+                "mode": "learnings" if self.learnings_enabled else "pure_proxy",
+                "learnings_enabled": self.learnings_enabled,
                 "model": self.model,
                 "mubit_run_id": self._run_id,
                 "retrieved_count": len(retrieved_texts),
@@ -585,9 +618,15 @@ class MubitMemorySystem(ContinualLearningSystem):
             _astr = _a.model_dump_json() if isinstance(_a, BaseModel) else str(_a)
             self._episode_steps.append((_astr, content))
 
-        # Store a lesson only at instance completion, when we have a full
-        # (prompt, action, feedback) triple and a definitive outcome.
-        if instance_complete and self._last_query and self._last_response:
+        # Store a lesson only at instance completion (and only when Learnings
+        # are enabled), when we have a full (prompt, action, feedback) triple
+        # and a definitive outcome.
+        if (
+            self.learnings_enabled
+            and instance_complete
+            and self._last_query
+            and self._last_response
+        ):
             self._write_lesson(self._last_query, self._last_response, content)
 
         # Add feedback to the in-hand conversation context.
@@ -628,6 +667,7 @@ class MubitMemorySystem(ContinualLearningSystem):
             "model": self.model,
             "top_k": self.top_k,
             "run_id": self._run_id,
+            "learnings_enabled": self.learnings_enabled,
         }
 
     # ---- internal ----

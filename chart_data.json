@@ -1,26 +1,21 @@
 {
+ "note": "5-task verified non-BSM data. mubit_bsm BSM entries were removed pending a fresh Mubit-backed BSM suite. mubit-gemini-3.7 exploitable_poker used mubit_poker (experimental 120-turn ICL hybrid).",
  "submissions": {
   "mubit-gemini-3.7": {
    "aggregate": {
     "run_name": "mubit-gemini-3.7",
-    "tasks_included": 6,
-    "normalized_reward_mean": 0.2547,
-    "normalized_gain_mean": 0.2547,
-    "total_cost_usd_mean": 0.0,
-    "mean_task_cost_usd": 0.0,
-    "rank": 1,
+    "tasks_included": 5,
+    "normalized_reward_mean": 0.2199,
+    "normalized_gain_mean": 0.2199,
+    "total_cost_usd_mean": 17.8355,
+    "mean_task_cost_usd": 3.5671,
     "display_name": "mubit-gemini-3.7",
     "system_label": "mubit-gemini-3.7",
     "system_class": "mubit-gemini-3.7",
-    "model": ""
+    "model": "gemini-3.7-flash",
+    "note": "Includes experimental mubit_poker (120-turn ICL hybrid) on exploitable_poker; excludes removed mubit_bsm."
    },
    "tasks": {
-    "blind_spectrum_monitoring": {
-     "reward_mean": 49.86,
-     "baseline_reward": 19.75,
-     "normalized_reward_mean": 0.4286,
-     "n_runs": 5
-    },
     "codebase_adaptation": {
      "reward_mean": 6.1899999999999995,
      "baseline_reward": 4.525,
@@ -43,7 +38,8 @@
      "reward_mean": 74.92,
      "baseline_reward": 26.9,
      "normalized_reward_mean": 0.04319899244332494,
-     "n_runs": 5
+     "n_runs": 5,
+     "system_variant": "mubit_poker (experimental 120-turn ICL hybrid)"
     },
     "sales_prediction": {
      "reward_mean": 9.80162,
@@ -56,24 +52,18 @@
   "mubit-gpt-5.4": {
    "aggregate": {
     "run_name": "mubit-gpt-5.4",
-    "tasks_included": 6,
-    "normalized_reward_mean": 0.1906,
-    "normalized_gain_mean": 0.1906,
-    "total_cost_usd_mean": 14.4890461,
-    "mean_task_cost_usd": 2.4148410166666667,
-    "rank": 1,
+    "tasks_included": 5,
+    "normalized_reward_mean": 0.1425,
+    "normalized_gain_mean": 0.1425,
+    "total_cost_usd_mean": 13.5542,
+    "mean_task_cost_usd": 2.71084,
     "display_name": "mubit-gpt-5.4",
     "system_label": "mubit-gpt-5.4",
     "system_class": "mubit-gpt-5.4",
-    "model": ""
+    "model": "gpt-5.4",
+    "note": "Pure cross-instance Mubit Learnings (mubit + mubit_tuned); excludes removed mubit_bsm."
    },
    "tasks": {
-    "blind_spectrum_monitoring": {
-     "reward_mean": 50.7181,
-     "baseline_reward": 21.2487,
-     "normalized_reward_mean": 0.4286377130323354,
-     "n_runs": 5
-    },
     "codebase_adaptation": {
      "reward_mean": 9.78,
      "baseline_reward": 8.35,
@@ -107,8 +97,45 @@
    }
   }
  },
+ "chart_1_five_task_comparison": {
+  "title": "Five Verified Non-BSM Tasks — Mubit vs Best Official System",
+  "subtitle": "mubit_bsm removed pending fresh Mubit-backed BSM suite; Gemini 3.7 Poker uses mubit_poker (120-turn ICL hybrid)",
+  "y_axis": "Normalized reward",
+  "data": [
+   {
+    "task": "Sales prediction",
+    "Best official": 0.699,
+    "Mubit · gemini-3.7": 0.7894,
+    "Mubit · gpt-5.4": 0.409
+   },
+   {
+    "task": "Codebase adaptation",
+    "Best official": 0.223,
+    "Mubit · gemini-3.7": 0.115,
+    "Mubit · gpt-5.4": 0.1343
+   },
+   {
+    "task": "Cohort studies",
+    "Best official": 0.014,
+    "Mubit · gemini-3.7": 0.12,
+    "Mubit · gpt-5.4": 0.1206
+   },
+   {
+    "task": "Database exploration",
+    "Best official": 0.479,
+    "Mubit · gemini-3.7": 0.0318,
+    "Mubit · gpt-5.4": 0.0234
+   },
+   {
+    "task": "Exploitable poker",
+    "Best official": 0.208,
+    "Mubit · gemini-3.7": 0.0432,
+    "Mubit · gpt-5.4": 0.0253
+   }
+  ]
+ },
  "cost_anatomy": {
-  "basis": "per stateful run, mean of 5; leaderboard accounting (baselines excluded); provider list prices incl. cache-read rates",
+  "basis": "5 verified non-BSM tasks, per stateful run, mean of 5; upstream LLM list prices incl. explicit cache-read rates",
   "rates": {
    "gpt-5.4": {
     "input_per_mtok": 2.5,
@@ -123,54 +150,48 @@
   },
   "mubit_gemini37": {
    "per_task": {
-    "bsm": {
-     "input_m": 0.12,
-     "output_m": 0.06,
-     "cost": 0.33
-    },
     "codebase": {
      "input_m": 10.35,
+     "cached_m": 0.0,
      "output_m": 0.07,
      "cost": 8.01
     },
     "cohort": {
      "input_m": 0.67,
+     "cached_m": 0.0,
      "output_m": 0.07,
      "cost": 0.76
     },
     "database": {
      "input_m": 2.73,
+     "cached_m": 0.0,
      "output_m": 0.02,
      "cost": 2.14
     },
     "poker": {
      "input_m": 6.52,
+     "cached_m": 0.0,
      "output_m": 0.02,
      "cost": 4.97
     },
     "sales": {
      "input_m": 2.1,
+     "cached_m": 0.0,
      "output_m": 0.1,
      "cost": 1.96
     }
    },
    "total": {
-    "input_m": 22.48,
+    "input_m": 22.36,
     "cached_m": 0.0,
-    "output_m": 0.35,
-    "input_cost": 16.86,
-    "output_cost": 1.3,
-    "total": 18.16
+    "output_m": 0.28,
+    "input_cost": 16.77,
+    "output_cost": 1.07,
+    "total": 17.84
    }
   },
   "mubit_gpt54": {
    "per_task": {
-    "bsm": {
-     "input_m": 0.11,
-     "cached_m": 0.0,
-     "output_m": 0.04,
-     "cost": 0.93
-    },
     "codebase": {
      "input_m": 2.01,
      "cached_m": 1.32,
@@ -203,19 +224,19 @@
     }
    },
    "total": {
-    "input_m": 7.16,
+    "input_m": 7.05,
     "cached_m": 3.65,
-    "output_m": 0.32,
-    "input_cost": 9.67,
-    "output_cost": 4.81,
-    "total": 14.49
+    "output_m": 0.28,
+    "input_cost": 9.4,
+    "output_cost": 4.15,
+    "total": 13.55
    }
   },
   "icl_gpt54_reference": {
-   "input_m": 43.4,
-   "cached_m": 41.6,
-   "output_m": 0.23,
-   "total": 18.39
+   "tasks_included": 5,
+   "input_m": 39.05,
+   "cached_m": 37.2,
+   "output_m": 0.23
   }
  }
 }

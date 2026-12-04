@@ -1,0 +1,32 @@
+[project]
+name = "mubit-cl-bench"
+version = "0.1.0"
+description = "Mubit continual learning integrations and verified CL-Bench artifacts"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.9",
+]
+charts = [
+  "matplotlib>=3.9",
+  "numpy>=2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]

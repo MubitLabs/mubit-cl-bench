@@ -1,17 +1,17 @@
 {
   "title": "Token Efficiency: Mubit vs Full Context Replay",
-  "description": "Cumulative input tokens over N sequential tasks. Growth model calibrated to the measured CL-Bench suite: at N=6 the curves reproduce the measured values exactly (ICL 43.4M vs Mubit 7.2M, -83.5%). Replay re-sends all prior task history each time (quadratic); Mubit retrieves a fixed lesson block per task (linear).",
-  "calibration": {
-    "measured_point": {"tasks": 6, "icl_m_tokens": 43.4, "mubit_m_tokens": 7.2},
-    "per_task_context_m_tokens": 1.1,
-    "history_growth_m_tokens_per_task": 2.45,
-    "mubit_per_task_m_tokens": 1.2
+  "description": "Cumulative input tokens over N sequential tasks. Growth model anchored to the 5 verified non-BSM CL-Bench tasks: at N=5 the curves match the measured values (ICL 39.1M vs Mubit 7.1M, -81.9%). Replay re-sends all prior task history each time (quadratic); Mubit retrieves a fixed lesson block per task (linear).",
+  "anchor": {
+    "measured_point": {"tasks": 5, "icl_m_tokens": 39.1, "mubit_m_tokens": 7.1},
+    "per_task_context_m_tokens": 1.41,
+    "history_growth_m_tokens_per_task": 3.2,
+    "mubit_per_task_m_tokens": 1.41
   },
   "datapoints": [
-    {"tasks": 1,  "replay_m": 1.1,  "mubit_m": 1.2},
-    {"tasks": 6,  "replay_m": 43.4, "mubit_m": 7.2,  "saved_pct": 83.5},
-    {"tasks": 12, "replay_m": 174.9,"mubit_m": 14.4, "saved_pct": 91.8},
-    {"tasks": 24, "replay_m": 702.6,"mubit_m": 28.8, "saved_pct": 95.9},
-    {"tasks": 40, "replay_m": 1955.0,"mubit_m": 48.0, "saved_pct": 97.5}
+    {"tasks": 1,  "replay_m": 1.4,    "mubit_m": 1.4},
+    {"tasks": 5,  "replay_m": 39.1,   "mubit_m": 7.1,  "saved_pct": 81.9},
+    {"tasks": 12, "replay_m": 228.1,  "mubit_m": 16.9, "saved_pct": 92.6},
+    {"tasks": 24, "replay_m": 917.0,  "mubit_m": 33.8, "saved_pct": 96.3},
+    {"tasks": 40, "replay_m": 2552.4, "mubit_m": 56.4, "saved_pct": 97.8}
   ]
 }
