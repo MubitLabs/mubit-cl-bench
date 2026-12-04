@@ -92,19 +92,28 @@ class MubitGenAISystem(MubitMemorySystem):
         """Override to use google-genai SDK with response_schema."""
         self.interaction_count += 1
 
-        if self.learnings_enabled:
+        retrieved: list[dict[str, Any]] = []
+        if not self.learnings_enabled:
+            # Pure Proxy mode: zero modified prompt tokens, no Learnings injection.
+            query_content = query.prompt
+        elif self._at_instance_boundary:
             retrieved = self._retrieve_lessons(query)
             query_content = self._inject_memory(query.prompt, retrieved)
         else:
-            retrieved = []
             query_content = query.prompt
+
+        if self._at_instance_boundary:
+            self._instance_first_prompt = query.prompt
+        self._at_instance_boundary = False
 
         self._add_message("user", query_content)
 
-        # Build the system prompt
+        # Build the system prompt (Pure Proxy omits RESPONSE_SYSTEM_PROMPT).
         from ..mubit.system import RESPONSE_SYSTEM_PROMPT
 
-        sys_parts = [RESPONSE_SYSTEM_PROMPT]
+        sys_parts: list[str] = []
+        if self.learnings_enabled:
+            sys_parts.append(RESPONSE_SYSTEM_PROMPT)
         if self.user_system_prompt:
             sys_parts.append(self.user_system_prompt)
         system_content = "\n\n".join(sys_parts)
@@ -203,8 +212,9 @@ class MubitGenAISystem(MubitMemorySystem):
         if self.max_tokens:
             config["max_output_tokens"] = self.max_tokens
 
-        # The system instruction goes in a separate config field.
-        config["system_instruction"] = system_content
+        # The system instruction goes in a separate config field when non-empty.
+        if system_content:
+            config["system_instruction"] = system_content
 
         # Retry on transient API errors (503 UNAVAILABLE, 429, timeouts, etc.).
         # The genai SDK can hang indefinitely on stalled HTTP connections, so
@@ -251,9 +261,10 @@ class MubitGenAISystem(MubitMemorySystem):
                     compact = _json.dumps(original_js, separators=(",", ":"))
                     config = dict(config)
                     config.pop("response_schema", None)
+                    prefix = f"{system_content}\n\n" if system_content else ""
                     config["system_instruction"] = (
-                        system_content
-                        + "\n\nRespond with ONLY a JSON value matching this JSON "
+                        prefix
+                        + "Respond with ONLY a JSON value matching this JSON "
                         + "schema (no prose, no markdown):\n" + compact
                     )
                     continue

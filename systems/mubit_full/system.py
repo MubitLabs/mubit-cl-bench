@@ -37,6 +37,7 @@ from ..mubit.system import (
     DEFAULT_MODEL,
     DEFAULT_TOP_K,
     MubitMemorySystem,
+    _parse_outcome,
 )
 
 logger = logging.getLogger(__name__)
@@ -145,14 +146,7 @@ class MubitFullSystem(MubitMemorySystem):
     def _reinforce_for_outcome(self, instance_id: Optional[str], feedback: str) -> None:
         if self._client is None or instance_id is None:
             return
-        outcome_label = "neutral"
-        c = feedback.upper()
-        if "WON" in c:
-            outcome_label = "won"
-        elif "LOST" in c:
-            outcome_label = "lost"
-        elif "TIED" in c:
-            outcome_label = "tied"
+        outcome_label = _parse_outcome(feedback) or "neutral"
         mubit_outcome = _OUTCOME_MAP.get(outcome_label, "neutral")
         # Positive signal for wins, negative for losses, neutral (0.0) otherwise.
         signal = {"won": 0.8, "lost": -0.8, "tied": 0.0}.get(outcome_label, 0.0)

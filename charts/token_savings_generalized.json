@@ -5,7 +5,8 @@
     "measured_point": {"tasks": 5, "icl_m_tokens": 39.1, "mubit_m_tokens": 7.1},
     "per_task_context_m_tokens": 1.41,
     "history_growth_m_tokens_per_task": 3.2,
-    "mubit_per_task_m_tokens": 1.41
+    "mubit_per_task_m_tokens": 1.41,
+    "rounding_note": "replay_m and mubit_m display 1-decimal half-up rounded values while saved_pct is computed from the exact unrounded formula (at N=5: 39.05M vs 7.05M -> 81.9% saved, matching 39.048M vs 7.051M measured)."
   },
   "datapoints": [
     {"tasks": 1,  "replay_m": 1.4,    "mubit_m": 1.4},

@@ -78,7 +78,7 @@ The baseline loses ~75% of its reward when the schema shifts; Mubit's stateful a
 
 - **LLM backend:** Subclasses `MubitGenAISystem` and uses the native **`google-genai`** SDK (`response_schema`), **not** `LiteLLM`.
 - **Rolling multi-hand context (`MAX_SESSION_MESSAGES = 120`):** Unlike `mubit` and `mubit_tuned` — which reset `self.messages = []` at every hand boundary (`instance_complete`) — `mubit_poker` retains up to **120 raw conversation messages** across hand boundaries alongside opt-in Mubit **Learnings** injection.
-- **Comparison boundary:** Because retaining raw multi-hand conversation turns conflates multi-turn in-context learning (ICL) with cross-instance memory (spending `22.5M` suite input tokens / `+3002.9%` input overhead on Gemini 3.7 poker), `mubit_poker` is **excluded** from pure cross-instance Mubit memory comparisons. For strict hand-reset memory-only poker benchmarks, use **`mubit`** (`+7.5%` `g_b` on `gemini-2.5-flash`) or **`mubit_tuned`** (`+0.025` normalized reward on `gpt-5.4`).
+- **Comparison boundary:** Because retaining raw multi-hand conversation turns conflates multi-turn in-context learning (ICL) with cross-instance memory (spending `6.52M` poker input tokens / `+3002.9%` input overhead on Gemini 3.7 poker, out of `22.36M` 5-task suite input tokens), `mubit_poker` is **excluded** from pure cross-instance Mubit memory comparisons. For strict hand-reset memory-only poker benchmarks, use **`mubit`** (`+7.5%` `g_b` on `gemini-2.5-flash`) or **`mubit_tuned`** (`+0.025` normalized reward on `gpt-5.4`).
 
 ---
 
@@ -117,7 +117,7 @@ Full per-task breakdowns and list rates are in [`results/cost_tables.md`](result
 ### Core Mubit Unit Economics (`Pure Proxy`, Opt-In `Learnings`, `payg` & `EconomicsGuard`)
 
 - **`Pure Proxy` default (`learnings_enabled: false`):** Core Mubit's **Edge Proxy** forwards production requests with **`0` modified prompt tokens** and captures telemetry asynchronously — zero prompt-token overhead.
-- **Opt-in `Learnings` (`learnings_enabled: true`):** Enabled explicitly per **Workspace**, per **Task**, or via `X-Mubit-Learnings: on` (and toggled locally via `MUBIT_LEARNINGS=on|off` or `learnings_enabled=...`). CL-Bench assistive runs enable **Learnings** to evaluate `remember()` / `recall()` transfer.
+- **Opt-in `Learnings` (`learnings_enabled: true`):** Activated explicitly per **Workspace**, per **Task**, or via `X-Mubit-Learnings: on` (and toggled locally via `MUBIT_LEARNINGS=on|off` or `learnings_enabled=...`; omitting both defaults to **Pure Proxy** with `learnings_enabled=False`). CL-Bench assistive runs enable **Learnings** to evaluate `remember()` / `recall()` transfer.
 - **`billing_mode` (`"contract" | "payg"`):**
   - **`contract`:** Enterprise contract accounts remain untouched on custom agreements.
   - **`payg`:** Self-serve pay-as-you-go accounts use **zero-surcharge serverless pricing** (retiring flat `$5/1k runs` debits and `10/day` spot-check burn) paired with **`EconomicsGuard`**, which automatically skips sub-breakeven mini/nano/flash-lite baselines (e.g., `gpt-4.1-nano`, `gpt-4o-mini`, `gpt-5-mini`, `gemini-3.1-flash-lite`) from weight compilation so they remain on Tier-1 **Knowledge** / **Pure Proxy** with zero GPU spend.
@@ -161,7 +161,7 @@ mubit-cl-bench/
 ├── chart_data.json          # Verified 5-task datapoints and cost anatomy
 ├── scripts/
 │   ├── analyze_results.py   # Offline summary over results/*.json.gz
-│   ├── generate_charts.py   # Regenerates chart1, token_savings_measured, token_savings_generalized
+│   ├── generate_charts.py   # Regenerates chart1, token_savings_{measured,generalized,by_runs}
 │   └── significance_analysis.py
 ├── tests/                   # Offline hygiene, cost-reconciliation, and system unit tests
 ├── LICENSE
@@ -175,9 +175,9 @@ mubit-cl-bench/
 ### Offline Tests & Result Analysis (No API Keys Required)
 
 ```bash
-uv run --with pytest --with ruff ruff check .
+uv run --with pydantic --with pytest --with ruff ruff check .
 python3 -m py_compile systems/*/*.py scripts/*.py tests/*.py
-uv run --with pytest pytest
+uv run --with pydantic --with pytest pytest -v
 python3 scripts/analyze_results.py
 ```
 
@@ -205,8 +205,13 @@ python3 scripts/analyze_results.py
    clbench setup --all
    ```
 5. **Run a task (Workspace + `run_id` isolated per phase):**
+   Omitting `MUBIT_LEARNINGS` runs in **Pure Proxy** mode (`learnings_enabled=False`, zero SDK memory calls, zero prompt mutation). Pass `MUBIT_LEARNINGS=on` (or `--system.learnings_enabled true`) to evaluate opt-in **Learnings**:
    ```bash
-   # Pure cross-instance memory (minimal injection)
+   # Opt-in Learnings: pure cross-instance memory (minimal injection)
+   MUBIT_LEARNINGS=on clbench run exploitable_poker --schedule default \
+     --system mubit_tuned --system.model gpt-5.4 --runs 5
+
+   # Pure Proxy baseline (default when MUBIT_LEARNINGS is omitted)
    clbench run exploitable_poker --schedule default \
      --system mubit_tuned --system.model gpt-5.4 --runs 5
 

@@ -19,8 +19,9 @@ Configuration:
                    (format: mbt_<cell>_<key_id>_<secret>, required).
   MUBIT_ENDPOINT   HTTP endpoint (default https://api.mubit.ai; local dev
                    http://127.0.0.1:3000).
-  MUBIT_LEARNINGS  Optional toggle ("on"/"off", default "on" for CL-Bench
-                   assistive evaluation; "off" runs Pure Proxy mode).
+  MUBIT_LEARNINGS  Opt-in Learnings toggle ("on"/"true"/"1"/"yes" enables
+                   Learnings; unset, empty, or any other value runs Pure Proxy
+                   mode with learnings_enabled=False).
 """
 
 from __future__ import annotations
@@ -58,24 +59,21 @@ DEFAULT_TOP_K = 6
 
 
 def _resolve_learnings_enabled(explicit: Optional[bool]) -> bool:
-    """Resolve Pure Proxy (False) vs opt-in Learnings (True) toggle.
+    """Resolve Pure Proxy (False, default) vs opt-in Learnings (True) toggle.
 
-    Core Mubit defaults to Pure Proxy (``learnings_enabled=False``) for
-    production traffic; CL-Bench assistive evaluation exercises opt-in
-    Learnings (``True`` by default unless disabled via ``explicit=False``
-    or ``MUBIT_LEARNINGS=off``).
+    Core Mubit strictly defaults to Pure Proxy (``learnings_enabled=False``):
+    when ``explicit`` is ``None`` and ``MUBIT_LEARNINGS`` is unset, empty, or
+    any non-truthy value, this returns ``False``. Learnings are activated ONLY
+    when ``explicit is True`` or ``MUBIT_LEARNINGS`` is explicitly truthy
+    (``"1"``, ``"true"``, ``"on"``, ``"yes"``).
     """
     if explicit is not None:
         return bool(explicit)
     raw = os.environ.get("MUBIT_LEARNINGS")
     if raw is None:
-        return True
-    val = raw.strip().lower()
-    if val in ("0", "false", "off", "no"):
         return False
-    if val in ("1", "true", "on", "yes"):
-        return True
-    return True
+    val = raw.strip().lower()
+    return val in ("1", "true", "on", "yes")
 
 RESPONSE_SYSTEM_PROMPT = """\
 You are an agent working on a continual learning benchmark task. You have \
@@ -558,10 +556,13 @@ class MubitMemorySystem(ContinualLearningSystem):
         self._add_message("user", query_content)
 
         llm_messages = self.messages.copy()
-        sys_parts = [RESPONSE_SYSTEM_PROMPT]
+        sys_parts: list[str] = []
+        if self.learnings_enabled:
+            sys_parts.append(RESPONSE_SYSTEM_PROMPT)
         if self.user_system_prompt:
             sys_parts.append(self.user_system_prompt)
-        llm_messages.insert(0, {"role": "system", "content": "\n\n".join(sys_parts)})
+        if sys_parts:
+            llm_messages.insert(0, {"role": "system", "content": "\n\n".join(sys_parts)})
 
         parsed, usage_event = completion_with_structured_output(
             model=self.model,

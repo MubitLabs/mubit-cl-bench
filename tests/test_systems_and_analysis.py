@@ -262,10 +262,194 @@ def test_mubit_full_outcome_signal_and_reflect(monkeypatch) -> None:
     sys_full.respond(q2)
     sys_full.observe(Observation(content="Hand 2 complete: You WON!", instance_complete=True))
 
-    assert len(client.outcome_calls) == 2
-    lost_call, won_call = client.outcome_calls
+    # Non-outcome feedback containing "WON" as a substring must stay neutral
+    q3 = Query(prompt="Opponent: Alice\nFOLD CALL RAISE", response_schema=DummyAction, instance_id="h3")
+    sys_full.respond(q3)
+    sys_full.observe(Observation(content="That was a WONDERFUL move!", instance_complete=True))
+
+    assert len(client.outcome_calls) == 3
+    lost_call, won_call, wonderful_call = client.outcome_calls
     assert lost_call["outcome"] == "failure"
     assert lost_call["signal"] < 0
     assert won_call["outcome"] == "success"
     assert won_call["signal"] > 0
+    assert wonderful_call["outcome"] == "neutral"
+    assert wonderful_call["signal"] == 0.0
     assert len(client.reflect_calls) == 1
+
+
+def test_default_pure_proxy_across_all_five_systems(monkeypatch) -> None:
+    mubit_mod = import_system_module("mubit")
+    genai_mod = import_system_module("mubit_genai")
+    tuned_mod = import_system_module("mubit_tuned")
+    full_mod = import_system_module("mubit_full")
+    poker_mod = import_system_module("mubit_poker")
+
+    captured_litellm_messages: list[list[dict[str, str]]] = []
+    captured_genai_system: list[str] = []
+
+    def fake_completion(**kwargs):
+        captured_litellm_messages.append(kwargs["messages"])
+        return DummyAction(action="CALL"), UsageEvent(input_tokens=10, output_tokens=5, total_tokens=15)
+
+    def fake_genai(self, system_content, contents, response_schema):
+        captured_genai_system.append(system_content)
+        return DummyAction(action="CALL"), UsageEvent(input_tokens=12, output_tokens=4, total_tokens=16)
+
+    monkeypatch.setattr(mubit_mod, "completion_with_structured_output", fake_completion)
+    monkeypatch.setattr(genai_mod.MubitGenAISystem, "_genai_completion", fake_genai)
+    monkeypatch.delenv("MUBIT_API_KEY", raising=False)
+
+    litellm_classes = (
+        mubit_mod.MubitMemorySystem,
+        tuned_mod.MubitTunedSystem,
+        full_mod.MubitFullSystem,
+    )
+    genai_classes = (
+        genai_mod.MubitGenAISystem,
+        poker_mod.MubitPokerSystem,
+    )
+
+    q = Query(prompt="Opponent: Alice\nChoose FOLD, CALL, or RAISE.", response_schema=DummyAction, instance_id="h1")
+
+    for env_val in (None, "", "invalid", "off"):
+        if env_val is None:
+            monkeypatch.delenv("MUBIT_LEARNINGS", raising=False)
+        else:
+            monkeypatch.setenv("MUBIT_LEARNINGS", env_val)
+
+        for cls in litellm_classes + genai_classes:
+            captured_litellm_messages.clear()
+            captured_genai_system.clear()
+            inst = cls()
+            client = FakeMubitClient()
+            inst._client = client
+
+            assert inst.learnings_enabled is False, (cls.__name__, env_val)
+            resp = inst.respond(q)
+            assert resp.metadata["mode"] == "pure_proxy"
+            assert resp.metadata["learnings_enabled"] is False
+            assert resp.metadata["retrieved_count"] == 0
+            assert inst.messages[0]["content"] == q.prompt
+
+            inst.observe(Observation(content="Hand 1 complete: You WON!", instance_complete=True))
+            assert client.recall_calls == []
+            assert client.remember_calls == []
+            assert client.outcome_calls == []
+            assert client.reflect_calls == []
+
+            if cls in litellm_classes:
+                sent = captured_litellm_messages[-1]
+                assert all(m["role"] != "system" for m in sent)
+            else:
+                assert captured_genai_system[-1] == ""
+
+    # Custom user system_prompt passes through without RESPONSE_SYSTEM_PROMPT
+    monkeypatch.delenv("MUBIT_LEARNINGS", raising=False)
+    captured_litellm_messages.clear()
+    sys_custom = mubit_mod.MubitMemorySystem(system_prompt="Custom prompt")
+    sys_custom.respond(q)
+    assert captured_litellm_messages[-1][0] == {"role": "system", "content": "Custom prompt"}
+    assert mubit_mod.RESPONSE_SYSTEM_PROMPT not in captured_litellm_messages[-1][0]["content"]
+
+    captured_genai_system.clear()
+    genai_custom = genai_mod.MubitGenAISystem(system_prompt="Custom genai prompt")
+    genai_custom.respond(q)
+    assert captured_genai_system[-1] == "Custom genai prompt"
+    assert mubit_mod.RESPONSE_SYSTEM_PROMPT not in captured_genai_system[-1]
+
+
+def test_learnings_opt_in_injects_response_system_prompt(monkeypatch) -> None:
+    mubit_mod = import_system_module("mubit")
+    genai_mod = import_system_module("mubit_genai")
+
+    captured_litellm_messages: list[list[dict[str, str]]] = []
+    captured_genai_system: list[str] = []
+
+    monkeypatch.setattr(
+        mubit_mod,
+        "completion_with_structured_output",
+        lambda **kw: (captured_litellm_messages.append(kw["messages"]) or DummyAction(action="CALL"), None),
+    )
+
+    def fake_genai(self, system_content, contents, response_schema):
+        captured_genai_system.append(system_content)
+        return DummyAction(action="CALL"), None
+
+    monkeypatch.setattr(genai_mod.MubitGenAISystem, "_genai_completion", fake_genai)
+
+    for truthy in ("1", "true", "on", "yes"):
+        monkeypatch.setenv("MUBIT_LEARNINGS", truthy)
+        inst = mubit_mod.MubitMemorySystem()
+        assert inst.learnings_enabled is True
+
+    monkeypatch.delenv("MUBIT_LEARNINGS", raising=False)
+    q = Query(prompt="Predict sales", response_schema=DummyAction, instance_id="s1")
+
+    sys_mubit = mubit_mod.MubitMemorySystem(learnings_enabled=True)
+    sys_mubit._client = FakeMubitClient()
+    resp_mubit = sys_mubit.respond(q)
+    assert resp_mubit.metadata["mode"] == "learnings"
+    assert captured_litellm_messages[-1][0]["role"] == "system"
+    assert mubit_mod.RESPONSE_SYSTEM_PROMPT in captured_litellm_messages[-1][0]["content"]
+
+    sys_genai = genai_mod.MubitGenAISystem(learnings_enabled=True)
+    sys_genai._client = FakeMubitClient()
+    sys_genai.respond(q)
+    assert mubit_mod.RESPONSE_SYSTEM_PROMPT in captured_genai_system[-1]
+
+
+def test_mubit_genai_respects_instance_boundary_on_multiturn(monkeypatch) -> None:
+    mubit_mod = import_system_module("mubit")
+    genai_mod = import_system_module("mubit_genai")
+
+    monkeypatch.setattr(
+        genai_mod.MubitGenAISystem,
+        "_genai_completion",
+        lambda self, sc, c, rs: (DummyAction(action="CALL"), None),
+    )
+
+    sys_genai = genai_mod.MubitGenAISystem(learnings_enabled=True)
+    client = FakeMubitClient()
+    sys_genai._client = client
+
+    q_turn1 = Query(
+        prompt="Opponent: Alice\nChoose FOLD, CALL, or RAISE.",
+        response_schema=DummyAction,
+        instance_id="h1",
+    )
+    q_turn2 = Query(
+        prompt="Opponent raised 2bb. Choose FOLD, CALL, or RAISE.",
+        response_schema=DummyAction,
+        instance_id="h1",
+    )
+
+    r1 = sys_genai.respond(q_turn1)
+    assert len(client.recall_calls) == 1
+    assert r1.metadata["retrieved_count"] == 1
+    assert mubit_mod.MEMORY_BLOCK_HEADER in sys_genai.messages[0]["content"]
+    assert sys_genai._instance_first_prompt == q_turn1.prompt
+
+    sys_genai.observe(Observation(content="Turn 1 accepted", instance_complete=False))
+
+    r2 = sys_genai.respond(q_turn2)
+    assert len(client.recall_calls) == 1  # no second recall within same instance
+    assert r2.metadata["retrieved_count"] == 0
+    assert sys_genai.messages[-2]["content"] == q_turn2.prompt
+    assert sys_genai._instance_first_prompt == q_turn1.prompt
+
+    sys_genai.observe(Observation(content="Hand 1 complete: You WON!", instance_complete=True))
+    assert sys_genai._at_instance_boundary is True
+    assert sys_genai._instance_first_prompt is None
+    assert len(client.remember_calls) == 1
+    assert client.remember_calls[0]["upsert_key"] == "lesson:Alice:won"
+
+    # New instance boundary recalls again
+    q_next = Query(
+        prompt="Opponent: Alice\nChoose FOLD, CALL, or RAISE.",
+        response_schema=DummyAction,
+        instance_id="h2",
+    )
+    r_next = sys_genai.respond(q_next)
+    assert len(client.recall_calls) == 2
+    assert r_next.metadata["retrieved_count"] == 1

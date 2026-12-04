@@ -3,7 +3,7 @@
 Generate verified, non-BSM chart images for Mubit CL-Bench.
 
 Outputs PNG files at 300 DPI directly from ``chart_data.json`` and
-``charts/token_savings_{measured,generalized}.json`` (excluding removed
+``charts/token_savings_{measured,generalized,by_runs}.json`` (excluding removed
 ``mubit_bsm`` entries and avoiding fabricated baselines).
 
 Usage:
@@ -32,6 +32,9 @@ with open(OUTPUT_DIR / "token_savings_measured.json") as f:
 
 with open(OUTPUT_DIR / "token_savings_generalized.json") as f:
     GENERALIZED_DATA = json.load(f)
+
+with open(OUTPUT_DIR / "token_savings_by_runs.json") as f:
+    BY_RUNS_DATA = json.load(f)
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -253,9 +256,114 @@ def chart_token_savings_generalized() -> None:
     print("✓ token_savings_generalized.png")
 
 
+def chart_token_savings_by_runs() -> None:
+    """Cumulative input token projection over N sequential runs (N*(N-1)/2 prior replay)."""
+    dps = BY_RUNS_DATA["datapoints"]
+    runs = np.array([dp["runs"] for dp in dps])
+    without_mem = np.array([dp["without_memory"] for dp in dps]) / 1e6
+    with_mubit = np.array([dp["with_mubit"] for dp in dps]) / 1e6
+    final_pct = dps[-1]["savings_pct"]
+
+    fig, ax = plt.subplots(figsize=(11, 6.2))
+    ax.plot(
+        runs,
+        without_mem,
+        color="#ef4444",
+        linewidth=2.8,
+        label="Without Memory (Full Context Replay)",
+    )
+    ax.plot(
+        runs,
+        with_mubit,
+        color="#2563eb",
+        linewidth=2.8,
+        label="With Mubit Memory",
+    )
+    ax.fill_between(
+        runs,
+        with_mubit,
+        without_mem,
+        color="#dbeafe",
+        alpha=0.55,
+        label="Tokens Saved",
+    )
+
+    ax.set_xlim(-2, 104)
+    ax.set_ylim(-0.6, 28.0)
+    yticks = [0, 5, 10, 15, 20, 25]
+    ax.set_yticks(yticks)
+    ax.set_yticklabels(["0K" if y == 0 else f"{y}M" for y in yticks])
+    ax.set_xlabel(BY_RUNS_DATA.get("x_axis_label", "Number of Runs"))
+    ax.set_ylabel("Cumulative Input Tokens")
+    fig.suptitle(
+        "Cumulative Token Consumption: Mubit Memory vs Full Context Replay",
+        fontsize=13.5,
+        fontweight="bold",
+        y=0.98,
+    )
+    ax.set_title(
+        "Without memory, each run re-sends all prior run history (O(n²) growth). "
+        "Mubit retrieves fixed-size lessons (O(n) growth).",
+        fontsize=9.5,
+        fontweight="normal",
+        style="italic",
+        color="#475569",
+        pad=12,
+    )
+
+    ax.legend(loc="upper left", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=10)
+    ax.grid(True, color=COLORS["grid"], linewidth=0.5)
+    ax.set_axisbelow(True)
+
+    # Callout badge in the shaded savings region
+    ax.text(
+        62,
+        4.2,
+        f"{final_pct:.1f}%\nTokens Saved",
+        ha="center",
+        va="center",
+        fontsize=12.5,
+        fontweight="bold",
+        color="#047857",
+        bbox={
+            "boxstyle": "round,pad=0.6",
+            "facecolor": "#d1fae5",
+            "edgecolor": "#34d399",
+            "linewidth": 1.2,
+        },
+    )
+
+    # End-point annotations
+    ax.text(
+        96,
+        without_mem[-1] + 0.6,
+        f"{without_mem[-1]:.2f}M tokens",
+        ha="right",
+        va="bottom",
+        fontsize=10,
+        fontweight="bold",
+        color="#dc2626",
+    )
+    ax.text(
+        98,
+        with_mubit[-1] + 0.45,
+        f"{int(dps[-1]['with_mubit'] / 1000)}K tokens",
+        ha="right",
+        va="bottom",
+        fontsize=10,
+        fontweight="bold",
+        color="#2563eb",
+    )
+
+    fig.savefig(OUTPUT_DIR / "token_savings_by_runs.png", facecolor="white")
+    plt.close()
+    print("✓ token_savings_by_runs.png")
+
+
 if __name__ == "__main__":
     print(f"Generating charts to {OUTPUT_DIR}/\n")
     chart_1_five_task_comparison()
     chart_token_savings_measured()
     chart_token_savings_generalized()
+    chart_token_savings_by_runs()
     print(f"\nDone. Charts saved to {OUTPUT_DIR}/")
