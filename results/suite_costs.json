@@ -1,10 +1,11 @@
 {
- "method": "Provider list prices (litellm model_cost, matching Google/OpenAI model cards) applied to per-run usage telemetry from the submitted traces; suite cost = sum across tasks of mean per-run cost.",
- "validation": "Reproduces published suite costs: mubit-gemini-3.7 $18.17 vs $18.16; mubit-gpt-5.4 $14.45 vs $14.49.",
- "note": "cached_input_tokens were 0 in these runs, so cache-read rates did not affect totals.",
+ "method": "Provider list prices (litellm model_cost, matching Google/OpenAI model cards) applied to per-run usage telemetry from the submitted traces; 5-task suite cost = sum across the five verified non-BSM tasks of mean per-run cost.",
+ "validation": "Reconciled 5-task totals (excluding removed mubit_bsm BSM entries): mubit-gemini-3.7 $17.84, mubit-gpt-5.4 $13.55, mubit-g35 $41.72, mubit-gpt-5.4-mini $4.66, mubit-gemini-3.1-flash-lite $3.94, mubit-gemini-3-flash-preview $11.12, mubit-gemini-3.1-pro-preview $17.00 (implicit-cache accounting).",
+ "note": "Explicit cached_input_tokens were 0 on the Gemini suites, while GPT-5.4 recorded 3,654,502 (51.8% of 5-task input) and GPT-5.4 Mini recorded 6,020,864 (60.3% of 5-task input) cached tokens priced at cache_read rates. Gemini 3.1 Pro recorded 0 explicit cached tokens in trace telemetry while Google billing applied implicit-cache accounting ($17.00 across the 5 non-BSM tasks vs $38.31 uncached list-rate upper bound). blind_spectrum_monitoring (mubit_bsm non-Mubit solver) entries were removed pending a fresh 5-run Mubit-backed BSM suite; the verified 3-run mubit_genai BSM artifact (g_b = 11.6%) remains in results/blind_spectrum_monitoring/mubit-bsm-3.5flash.json.gz.",
  "suites": {
   "mubit-gemini-3.7": {
    "model": "gemini-3.7-flash",
+   "tasks_included": 5,
    "rates_per_mtok": {
     "input": 0.75,
     "output": 3.75,
@@ -18,14 +19,6 @@
      "mean_cached_tokens_per_run": 0,
      "mean_output_tokens_per_run": 103371,
      "mean_cost_usd_per_run": 1.9591
-    },
-    "blind_spectrum_monitoring": {
-     "trace": "2026-08-20T13-40-43.962909Z",
-     "runs": 5,
-     "mean_input_tokens_per_run": 91784,
-     "mean_cached_tokens_per_run": 0,
-     "mean_output_tokens_per_run": 70333,
-     "mean_cost_usd_per_run": 0.3326
     },
     "database_exploration": {
      "trace": "2026-08-18T19-52-48.696787Z",
@@ -46,6 +39,7 @@
     "exploitable_poker": {
      "trace": "2026-08-18T12-44-45.509944Z",
      "runs": 5,
+     "system_variant": "mubit_poker (experimental 120-turn ICL hybrid)",
      "mean_input_tokens_per_run": 6519728,
      "mean_cached_tokens_per_run": 0,
      "mean_output_tokens_per_run": 21346,
@@ -60,10 +54,14 @@
      "mean_cost_usd_per_run": 0.7555
     }
    },
-   "suite_cost_usd": 18.17
+   "suite_input_tokens_per_run": 22358826,
+   "suite_cached_tokens_per_run": 0,
+   "suite_output_tokens_per_run": 284403,
+   "suite_cost_usd": 17.84
   },
   "mubit-gpt-5.4": {
    "model": "gpt-5.4",
+   "tasks_included": 5,
    "rates_per_mtok": {
     "input": 2.5,
     "output": 15.0,
@@ -77,14 +75,6 @@
      "mean_cached_tokens_per_run": 723354,
      "mean_output_tokens_per_run": 73716,
      "mean_cost_usd_per_run": 3.2413
-    },
-    "blind_spectrum_monitoring": {
-     "trace": "2026-08-20T14-30-31.375845Z",
-     "runs": 5,
-     "mean_input_tokens_per_run": 100163,
-     "mean_cached_tokens_per_run": 0,
-     "mean_output_tokens_per_run": 42770,
-     "mean_cost_usd_per_run": 0.892
     },
     "database_exploration": {
      "trace": "2026-08-18T16-05-47.263001Z",
@@ -119,10 +109,14 @@
      "mean_cost_usd_per_run": 4.3172
     }
    },
-   "suite_cost_usd": 14.45
+   "suite_input_tokens_per_run": 7050833,
+   "suite_cached_tokens_per_run": 3654502,
+   "suite_output_tokens_per_run": 276644,
+   "suite_cost_usd": 13.55
   },
   "mubit-g35": {
    "model": "gemini-3.5-flash",
+   "tasks_included": 5,
    "rates_per_mtok": {
     "input": 1.5,
     "output": 9.0,
@@ -136,14 +130,6 @@
      "mean_cached_tokens_per_run": 0,
      "mean_output_tokens_per_run": 107958,
      "mean_cost_usd_per_run": 6.6462
-    },
-    "blind_spectrum_monitoring": {
-     "trace": "2026-08-20T15-05-43.212841Z",
-     "runs": 5,
-     "mean_input_tokens_per_run": 91784,
-     "mean_cached_tokens_per_run": 0,
-     "mean_output_tokens_per_run": 81471,
-     "mean_cost_usd_per_run": 0.8709
     },
     "database_exploration": {
      "trace": "2026-08-21T23-56-28.648873Z",
@@ -178,10 +164,14 @@
      "mean_cost_usd_per_run": 5.8265
     }
    },
-   "suite_cost_usd": 42.6
+   "suite_input_tokens_per_run": 26010796,
+   "suite_cached_tokens_per_run": 0,
+   "suite_output_tokens_per_run": 300921,
+   "suite_cost_usd": 41.72
   },
   "mubit-gpt-5.4-mini": {
    "model": "gpt-5.4-mini",
+   "tasks_included": 5,
    "rates_per_mtok": {
     "input": 0.75,
     "output": 4.5,
@@ -195,14 +185,6 @@
      "mean_cached_tokens_per_run": 757914,
      "mean_output_tokens_per_run": 54282,
      "mean_cost_usd_per_run": 0.7072
-    },
-    "blind_spectrum_monitoring": {
-     "trace": "2026-08-20T16-37-16.286710Z",
-     "runs": 5,
-     "mean_input_tokens_per_run": 100163,
-     "mean_cached_tokens_per_run": 0,
-     "mean_output_tokens_per_run": 45771,
-     "mean_cost_usd_per_run": 0.2811
     },
     "database_exploration": {
      "trace": "2026-08-20T01-17-48.489256Z",
@@ -237,14 +219,18 @@
      "mean_cost_usd_per_run": 1.3081
     }
    },
-   "suite_cost_usd": 4.94
+   "suite_input_tokens_per_run": 9991133,
+   "suite_cached_tokens_per_run": 6020864,
+   "suite_output_tokens_per_run": 272584,
+   "suite_cost_usd": 4.66
   },
   "mubit-gemini-3.1-flash-lite": {
    "model": "gemini-3.1-flash-lite",
+   "tasks_included": 5,
    "rates_per_mtok": {
     "input": 0.25,
     "output": 1.5,
-    "cache_read": 0.024999999999999998
+    "cache_read": 0.025
    },
    "tasks": {
     "sales_prediction": {
@@ -254,14 +240,6 @@
      "mean_cached_tokens_per_run": 0,
      "mean_output_tokens_per_run": 54049,
      "mean_cost_usd_per_run": 0.3601
-    },
-    "blind_spectrum_monitoring": {
-     "trace": "2026-08-20T22-27-23.562005Z",
-     "runs": 5,
-     "mean_input_tokens_per_run": 91784,
-     "mean_cached_tokens_per_run": 0,
-     "mean_output_tokens_per_run": 82418,
-     "mean_cost_usd_per_run": 0.1466
     },
     "database_exploration": {
      "trace": "2026-08-20T22-52-34.077763Z",
@@ -296,14 +274,18 @@
      "mean_cost_usd_per_run": 0.2167
     }
    },
-   "suite_cost_usd": 4.08
+   "suite_input_tokens_per_run": 14389639,
+   "suite_cached_tokens_per_run": 0,
+   "suite_output_tokens_per_run": 225673,
+   "suite_cost_usd": 3.94
   },
   "mubit-gemini-3-flash-preview": {
    "model": "gemini-3-flash-preview",
+   "tasks_included": 5,
    "rates_per_mtok": {
     "input": 0.5,
     "output": 3.0,
-    "cache_read": 0.5
+    "cache_read": 0.05
    },
    "tasks": {
     "sales_prediction": {
@@ -313,14 +295,6 @@
      "mean_cached_tokens_per_run": 0,
      "mean_output_tokens_per_run": 59155,
      "mean_cost_usd_per_run": 1.2304
-    },
-    "blind_spectrum_monitoring": {
-     "trace": "2026-08-21T05-18-09.365414Z",
-     "runs": 5,
-     "mean_input_tokens_per_run": 91784,
-     "mean_cached_tokens_per_run": 0,
-     "mean_output_tokens_per_run": 55157,
-     "mean_cost_usd_per_run": 0.2114
     },
     "database_exploration": {
      "trace": "2026-08-22T03-52-07.802223Z",
@@ -355,14 +329,19 @@
      "mean_cost_usd_per_run": 1.2072
     }
    },
-   "suite_cost_usd": 11.34
+   "suite_input_tokens_per_run": 20545336,
+   "suite_cached_tokens_per_run": 0,
+   "suite_output_tokens_per_run": 283675,
+   "suite_cost_usd": 11.12
   },
   "mubit-gemini-3.1-pro-preview": {
    "model": "gemini-3.1-pro-preview",
+   "tasks_included": 5,
+   "accounting_note": "implicit_cache: trace telemetry recorded 0 explicit cached tokens while provider billing applied implicit-cache discounts ($17.00 vs $38.31 uncached list-rate upper bound across these 5 tasks).",
    "rates_per_mtok": {
     "input": 2.0,
     "output": 12.0,
-    "cache_read": 2.0
+    "cache_read": 0.2
    },
    "tasks": {
     "sales_prediction": {
@@ -372,14 +351,6 @@
      "mean_cached_tokens_per_run": 0,
      "mean_output_tokens_per_run": 66530,
      "mean_cost_usd_per_run": 1.27
-    },
-    "blind_spectrum_monitoring": {
-     "trace": "2026-08-21T22-14-27.227843Z",
-     "runs": 5,
-     "mean_input_tokens_per_run": 91784,
-     "mean_cached_tokens_per_run": 0,
-     "mean_output_tokens_per_run": 81583,
-     "mean_cost_usd_per_run": 1.16
     },
     "database_exploration": {
      "trace": "2026-08-22T20-39-25.472203Z",
@@ -414,7 +385,10 @@
      "mean_cost_usd_per_run": 2.69
     }
    },
-   "suite_cost_usd": 18.16
+   "suite_input_tokens_per_run": 17412377,
+   "suite_cached_tokens_per_run": 0,
+   "suite_output_tokens_per_run": 290162,
+   "suite_cost_usd": 17.0
   }
  }
 }

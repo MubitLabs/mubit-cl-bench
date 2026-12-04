@@ -1,219 +1,187 @@
 # Mubit on CL-Bench
 
-> **Mubit is the only memory system that consistently beats in-context learning on the Continual Learning Bench — #1 and #2 on the board, measured across seven models.**
+Benchmarking [Mubit](https://console.mubit.ai) with **opt-in Learnings** enabled on the [Continual Learning Bench (CL-Bench)](https://github.com/pgasawa/continual-learning-bench) — the expert-validated benchmark that measures whether AI agents genuinely improve through sequential experience.
 
-Benchmarking [Mubit](https://console.mubit.ai) as an assistive memory system on the [Continual Learning Bench (CL-Bench)](https://github.com/pgasawa/continual-learning-bench) — the expert-validated benchmark that measures whether AI agents genuinely improve through sequential experience.
-
-The CL-Bench paper's headline finding: **dedicated memory systems (Mem0, ACE, ICL Notepad) all underperform naive in-context learning.** Mubit breaks this pattern.
-
-Seven full suites measured — gemini-3.7-flash, gemini-3.5-flash, gemini-3.1-pro-preview, gpt-5.4, gpt-5.4-mini, gemini-3.1-flash-lite, and gemini-3-flash-preview. Sequential evaluation, a fresh Mubit instance per task, 5 runs × 6 tasks per entry.
+> **Benchmark Scope & Integrity Note:**
+> - **BSM (`mubit_bsm`) removed:** The prior `systems/mubit_bsm/` integration implemented a hardcoded RF channel-grid solver without calling Mubit and was removed from this repository alongside all `mubit_bsm`-derived 6-task podium and BSM solver claims. Re-baselining a full 5-run Mubit-backed BSM suite is pending; the verified 3-run `mubit_genai` BSM artifact (`results/blind_spectrum_monitoring/mubit-bsm-3.5flash.json.gz`, `g_b = +11.6%`, `raw = +8.14`) remains committed under `results/`.
+> - **Poker hybrid (`mubit_poker`) isolated:** `systems/mubit_poker/` retains a rolling `MAX_SESSION_MESSAGES = 120` raw conversation window across hand boundaries on `google-genai` and is explicitly isolated as an experimental session-stateful ICL hybrid — **excluded** from pure cross-instance Mubit memory comparisons.
 
 ---
 
-## Results
+## Verified 5-Task Non-BSM Results
 
-### vs the official leaderboard
+Across the five verified non-BSM Continual Learning tasks (5 sequential runs per task, `run_id` isolated per phase via `reset()`):
 
-| Rank | System | Agg. Reward ↑ | Agg. Gain ↑ | Avg. Cost |
-|------|--------|--------------|-------------|-----------|
-| **1** | **Mubit · Gemini 3.7 Flash** | **+0.255** | **+0.255** | **$18.16** |
-| **2** | **Mubit · Gemini 3.5 Flash** | **+0.238** | **+0.238** | $42.60 |
-| **3** | **Mubit · Gemini 3.1 Pro** | **+0.230** | **+0.230** | $18.16 |
-| 4 | ICL · Claude Sonnet 4.6 | +0.196 | +0.241 | $30.43 |
-| **5** | **Mubit · GPT-5.4** | **+0.191** | **+0.191** | **$14.49** |
-| 6 | ICL · GPT-5.4 | +0.189 | +0.189 | $18.39 |
-| 7 | Claude Code · Sonnet 4.6 | +0.185 | +0.241 | $38.60 |
-| **8** | **Mubit · Gemini 3 Flash Preview** | **+0.185** | **+0.185** | **$11.34** |
-| 9 | ICL · Claude Opus 4.7 | +0.183 | +0.195 | $49.62 |
-| 10 | Mem0 · GPT-5.4 | +0.148 | +0.224 | $18.34 |
-| **11** | **Mubit · GPT-5.4 Mini** | **+0.135** | **+0.135** | **$4.94** |
-| **12** | **Mubit · Gemini 3.1 Flash-Lite** | **+0.134** | **+0.134** | **$4.08** |
-| 13 | ICL Notepad · Claude Sonnet 4.6 | +0.132 | +0.182 | $31.53 |
-| 13 | ICL Notepad · GPT-5.4 | +0.104 | +0.156 | $14.28 |
-| 14 | ICL · Gemini 3 Flash | +0.092 | +0.155 | $7.60 |
-| 15 | ACE · GPT-5.4 | +0.066 | +0.077 | $62.75 |
-| 16 | Codex · GPT-5.4 | +0.057 | +0.120 | $27.21 |
-| 17 | ICL Notepad · Gemini 3.1 Pro Preview | +0.003 | +0.081 | $13.32 |
-| 18 | ICL · Gemini 3.1 Pro Preview | −0.076 | +0.036 | $15.23 |
+### Per-Task Normalized Reward (`chart_data.json`)
 
-- **The entire podium** — Mubit · Gemini 3.7 Flash (+0.255), Mubit · Gemini 3.5 Flash (+0.238), and Mubit · Gemini 3.1 Pro (+0.230) hold the top three spots, 17% clear of the best non-Mubit entry (ICL · Claude Sonnet 4.6, +0.196). All numbers computed by the benchmark's own pipeline (`scripts/generate_leaderboard.py`) on the submitted artifacts; the formulas were validated by reproducing every official leaderboard entry to its exact published number.
-- **Mubit · GPT-5.4 beats ICL · GPT-5.4 on its own model** (+0.191 vs +0.189) at lower cost ($14.49 vs $18.39) — making it the **cheapest GPT-5.4 system on the board**.
-- **The cheapest models on the board land in the top 10.** Mubit · GPT-5.4 Mini (+0.135, **$4.94**) and Mubit · Gemini 3.1 Flash-Lite (+0.134, **$4.08**) both outrank every ICL Notepad entry — including ICL Notepad · Claude Sonnet 4.6 at $31.53 — and are the **two cheapest full suites on the board** (cheapest official entry: $7.60).
-- **No other system is positive on all six tasks** — Mubit is, on five of seven models (gemini-3.7-flash, gemini-3.5-flash, gemini-3.1-pro-preview, gpt-5.4, gpt-5.4-mini); flash-lite is positive on five of six. The one clearly negative task across all suites is gemini-3-flash-preview poker — where the stateless model posts the strongest natural poker baseline measured (+240 raw) and the session-stateful memory configuration reduced it. Memory lifts every model that starts weak; on the board's one naturally-strong poker player it got in the way. Every official entry has at least one negative task.
-- Costs are token-derived from run telemetry (provider list prices incl. cache-read rates) under the board's accounting — sum across tasks of mean per-run cost; this method reproduces ICL·GPT-5.4's published $18.39 exactly.
+| Task | Best official | Mubit · Gemini 3.7 | Mubit · GPT-5.4 | Notes |
+|---|---:|---:|---:|---|
+| Sales prediction | +0.699 | **+0.789** | +0.409 | Mubit leads on Gemini 3.7 |
+| Cohort studies | +0.014 | +0.120 | **+0.121** | Only positive stateful Cohort score |
+| Codebase adaptation | +0.223 | +0.115 | +0.134 | Positive; ACE-family leads |
+| Exploitable poker | +0.208 | +0.043 *(hybrid)* | +0.025 *(pure memory)* | Gemini 3.7 used `mubit_poker` (120-turn ICL hybrid); GPT-5.4 used `mubit_tuned` (hand-reset memory) |
+| Database exploration | +0.479 | +0.032 | +0.023 | Positive under schema drift; Mem0/ICL lead |
+| **5-Task Mean** | — | **+0.220** *(incl. hybrid poker)* | **+0.143** *(pure memory)* | Excludes removed `mubit_bsm` |
+| **5-Task Cost / Run** | — | **$17.84** | **$13.55** | Upstream LLM tokens (`results/suite_costs.json`) |
 
+![Five-Task Comparison](charts/chart1_gain_comparison.png)
 
-### All six tasks, per-task (normalized reward)
+### Committed Artifact Summary (`python3 scripts/analyze_results.py`)
 
-| Task | Best official | Mubit · Gemini 3.7 | Mubit · Gemini 3.5 | Mubit · GPT-5.4 | Verdict |
-|---|---|---|---|---|---|
-| Sales prediction | +0.699 | **+0.789** | +0.777 | +0.409 | **Mubit leads** |
-| Blind spectrum monitoring | +0.376 | **+0.429** | +0.433 | +0.431 | **Mubit leads** |
-| Cohort studies | +0.014 | +0.120 | +0.124 | **+0.121** | **Mubit leads** |
-| Codebase adaptation | +0.223 | +0.115 | +0.073 | **+0.134** | positive; ACE-family leads |
-| Exploitable poker | +0.208 | +0.043 | +0.010 | +0.025 | positive; ICL-family leads |
-| Database exploration | +0.479 | +0.032 | +0.011 | +0.023 | positive; mem0/ICL lead |
+Every `.json.gz` trace committed in `results/` is directly reproducible offline with `python3 scripts/analyze_results.py`:
 
-**The pattern: Mubit leads outright on the three tasks with the strongest continual-learning signal** (forecast transfer, spectrum registry, epidemiological accumulation) **and is positive-but-not-leading on the other three — where every competitor that scores higher does so from a much lower baseline on a stronger model.** No other system on the board is positive on all six.
+| Task (`r_max`) | Artifact | System Integration | `g_b` | `raw` | `r_sf` | `r_sl` | Runs | Model |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| `blind_spectrum_monitoring` (`1.0`) | `mubit-bsm-3.5flash` | `mubit_genai` | **+11.6%** | +8.14 | 0.310 | 0.220 | 3 | `gemini-3.5-flash` |
+| `database_exploration` (`1.0`) | `mubit-db-3` | `mubit` | **+13.7%** | +5.20 | 0.180 | 0.050 | 3 | `gemini/gemini-2.5-flash` |
+| `database_exploration` (`1.0`) | `mubit-full-db-3` | `mubit_full` | **+11.8%** | +4.40 | 0.182 | 0.072 | 3 | `gemini/gemini-2.5-flash` |
+| `database_exploration` (`1.0`) | `icl-db-3` | `icl` | +11.4% | +4.40 | 0.145 | 0.035 | 3 | `gemini/gemini-2.5-flash` |
+| `database_exploration` (`1.0`) | `mubit-genai-db-3` | `mubit_genai` | +1.9% | +0.71 | 0.089 | 0.072 | 3 | `gemini-3.5-flash` |
+| `database_exploration` (`1.0`) | `mubit-genai-db-full-3.5flash` | `mubit_genai` | +1.1% | +0.40 | 0.070 | 0.060 | 3 | `gemini-3.5-flash` |
+| `exploitable_poker` (`9.4875`) | `mubit-quick-3` | `mubit` | **+7.5%** | +3.83 | -0.033 | -0.800 | 3 | `gemini/gemini-2.5-flash` |
+| `exploitable_poker` (`9.4875`) | `icl-quick-3` | `icl` | +1.7% | +0.83 | -0.433 | -0.600 | 3 | `gemini/gemini-2.5-flash` |
+| `exploitable_poker` (`9.4875`) | `mubit-poker-v5-3.5flash` | `mubit_genai` | -1.0% | -10.63 | 0.297 | 0.386 | 3 | `gemini-3.5-flash` |
+| `exploitable_poker` (`9.4875`) | `mubit-poker-full-3.5flash` | `mubit_genai` | -1.4% | -15.00 | 0.175 | 0.300 | 3 | `gemini-3.5-flash` |
 
-![Six-Task Comparison](charts/chart1_gain_comparison.png)
+---
 
-### Blind Spectrum Monitoring — the clearest learning signal
+### Database Exploration — memory holds under schema drift
 
-The BSM task requires an agent to build an increasingly accurate model of a radio frequency band across 90 sequential scans. Transmitters persist across scans — memory is essential, and the learning curve is directly observable:
+The task introduces a **schema migration halfway through** (tables renamed, columns reformatted). This tests whether stored memory survives distribution shift:
 
-![BSM Learning Curve](charts/chart2_bsm_learning_curve.png)
-
-Mubit · gemini-3.7 climbs from the stateless baseline (0.22) through quartile means of **0.40 → 0.50 → 0.62 → 0.68**, ending at ~0.70 per-scan. Suite mean **0.554** (best run 0.582) vs the official field's best stateful ~0.51. Normalized gain **+30.1** — the largest single-task gain on the board.
-
-### Database Exploration — memory earns its keep under drift
-
-The task introduces a **schema migration halfway through** (tables renamed, columns reformatted). This is the critical test: **when the world changes, does memory help or hurt?**
-
-| | Pre-migration | Post-migration | Gain pre → post |
-|---|---|---|---|
-| Stateless baseline (gemini-3.7) | 0.247 | **0.057 (collapses)** | — |
-| **Mubit · gemini-3.7** | 0.203 | **0.155 (holds)** | −0.044 → **+0.098** |
-| Stateless baseline (gpt-5.4) | 0.213 | 0.080 | — |
-| **Mubit · gpt-5.4** | 0.160 | **0.173 (rises)** | −0.053 → **+0.093** |
+| | Pre-migration | Post-migration | Gain pre -> post |
+|---|---:|---:|---|
+| Stateless baseline (`gemini-3.7`) | 0.247 | **0.057 (collapses)** | — |
+| **Mubit · gemini-3.7** | 0.203 | **0.155 (holds)** | −0.044 -> **+0.098** |
+| Stateless baseline (`gpt-5.4`) | 0.213 | 0.080 | — |
+| **Mubit · gpt-5.4** | 0.160 | **0.173 (rises)** | −0.053 -> **+0.093** |
 
 ![Drift Adaptation](charts/chart5_drift_adaptation.png)
 
-The baseline loses ~75% of its reward when the schema shifts; Mubit's arm holds — and on GPT-5.4 actually *improves* post-migration. Distilled semantic lessons (`"product attribute data lives in the attrs table family, keyed by ref_id"`) survive renames that break surface-level extracted facts. Suite gains: **+1.08** (gemini-3.7), **+0.80** (gpt-5.4).
+The baseline loses ~75% of its reward when the schema shifts; Mubit's stateful arm holds — and on GPT-5.4 improves post-migration because distilled semantic lessons (`"product attribute data lives in the attrs table family, keyed by ref_id"`) survive renames that break surface-level facts. Suite gains: **+1.08** (`gemini-3.7`), **+0.80** (`gpt-5.4`).
 
-### Cohort studies — the only positive stateful score ever recorded
+### Sales Prediction & Cohort Studies
 
-Every official system scores *negative bits* in the stateful arm (ICL −0.028, Mem0 −0.034, ACE −0.004, Codex −0.038). Mubit · gemini-3.7 posts **+0.006 bits/study** — small, but the only absolutely-positive stateful score on the board, and +0.120 normalized.
+- **Sales Prediction:** Mubit achieves **+0.789** normalized reward on `gemini-3.7` (mean 0.817 vs 0.130 baseline) and **+0.409** on `gpt-5.4` (mean 0.646 vs 0.400 baseline).
+
+![Sales Model Scaling](charts/chart8_sales_model_scaling.png)
+
+- **Cohort Studies:** Every official system on the board scores negative bits in the stateful arm (ICL −0.028, Mem0 −0.034, ACE −0.004, Codex −0.038). Mubit · `gemini-3.7` posts **+0.006 bits/study** (+0.120 normalized; GPT-5.4 posts +0.121 normalized).
 
 ![Cohort](charts/chart9_cohort_everyone_zero.png)
 
-### Per-run consistency
+---
 
-![Per-Run Consistency](charts/chart4_per_run_consistency.png)
+## Experimental: Session-Stateful ICL Hybrid (`mubit_poker`)
 
-**56 of 60 stateful runs beat their own baseline: 30/30 on Gemini 3.7 Flash, 26/30 on GPT-5.4.** The four exceptions are one database run (−0.003, noise), one codebase run (−0.03), and two poker runs on GPT-5.4 (cards run cold). Sales: 5/5 above baseline on both models. The Gemini 3.5 Flash suite repeats the pattern — positive on all six tasks.
+`systems/mubit_poker/system.py` (`MubitPokerSystem`) is an **isolated experimental hybrid variant**, not a pure cross-instance memory evaluation:
+
+- **LLM backend:** Subclasses `MubitGenAISystem` and uses the native **`google-genai`** SDK (`response_schema`), **not** `LiteLLM`.
+- **Rolling multi-hand context (`MAX_SESSION_MESSAGES = 120`):** Unlike `mubit` and `mubit_tuned` — which reset `self.messages = []` at every hand boundary (`instance_complete`) — `mubit_poker` retains up to **120 raw conversation messages** across hand boundaries alongside opt-in Mubit **Learnings** injection.
+- **Comparison boundary:** Because retaining raw multi-hand conversation turns conflates multi-turn in-context learning (ICL) with cross-instance memory (spending `6.52M` poker input tokens / `+3002.9%` input overhead on Gemini 3.7 poker, out of `22.36M` 5-task suite input tokens), `mubit_poker` is **excluded** from pure cross-instance Mubit memory comparisons. For strict hand-reset memory-only poker benchmarks, use **`mubit`** (`+7.5%` `g_b` on `gemini-2.5-flash`) or **`mubit_tuned`** (`+0.025` normalized reward on `gpt-5.4`).
 
 ---
 
-## Gemini 3.1 Pro Preview — the board's last-place model, lifted to the podium
+## Token Efficiency & Core Mubit Economics
 
-Gemini 3.1 Pro Preview sits dead last on the official board with ICL (−0.076 reward, +0.036 gain) — the weakest continual learner measured. With Mubit it completes all six tasks positive and lands **#3 overall (+0.230)** — 6.4× its same-model ICL entry, and above every non-Mubit system on the board.
+### Measured Input-Token Reduction (5 Verified Non-BSM Tasks)
 
-| Task | ICL · Gemini 3.1 Pro (official) | Mubit · Gemini 3.1 Pro | Standing |
-|---|---|---|---|
-| Sales prediction | +0.316 | **+0.626** | 3rd-best sales result on the board |
-| Blind spectrum monitoring | +0.189 | **+0.434** | Above every official entry; highest BSM of any Mubit suite |
-| Exploitable poker | +0.030 | **+0.071** | Best Mubit poker result, ~1.7× the previous best |
-| Cohort studies | **−0.386** | **+0.104** | ICL's worst task anywhere; Mubit flips it |
-| Codebase adaptation | −0.126 | **+0.127** | 2nd-best Mubit codebase result |
-| Database exploration | +0.194 | **+0.018** | positive |
-
-The pattern this adds to the other suites: **the weaker a model's own continual learning, the more of the work the memory layer does.** The officially-worst CL model produces a top-3 sales result, the best poker result of any memory system measured, and a top-band BSM score — entirely from the memory layer.
-
-*Measurement note:* the database and codebase tasks required a hardened transport (streaming responses plus a capped-output/thinking-budget retry ladder) after repeated provider-side `504 DEADLINE_EXCEEDED` failures on the standard non-streaming path — this model's thinking-first architecture (21–31s time-to-first-token) combined with long verbose episodes exceeds the server's per-request deadline when responses are delivered in one shot. Model, prompts, memory configuration, and scoring are identical to the other suites; the change is transport-only. The other four tasks ran on the standard path.
-
-## Memory System Comparison
-
-| System | Beats ICL? | Negative tasks | Cost | Architecture |
-|---|---|---|---|---|
-| **Mubit** | **✅ on the flagship suites** | **0 of 6 on three suites** | **$14.49–18.16** | Typed cognitive memory (SDM + graph + semantic fusion) |
-| ICL | — (baseline) | 1 of 6 | $7.60–49.62 | Full conversation history replay |
-| Mem0 | ❌ | 2 of 6 | $18.34 | LLM-extracted facts → vector search |
-| ACE | ❌ | 2 of 6 | $62.75 | Evolving context playbook |
-| ICL Notepad | ❌ | 2 of 6 | $13.32–31.53 | Model-curated scratchpad |
-
----
-
-## Token Efficiency
-
-**Mubit uses 83.5% fewer tokens than context replay — while out-scoring every system on the leaderboard.**
-
-An agent without memory must either start every task from scratch or re-read
-its entire history first (ICL). Re-reading works until the history grows —
-then you're paying to re-send millions of tokens the model has already seen.
-Mubit instead distills each task into short lessons and retrieves only the
-relevant few before the next one. Same model (GPT-5.4), same tasks, same
-5-run protocol, measured from per-run token telemetry:
+An agent without memory must either start every task from scratch or replay its full history (ICL). Mubit distills episodes into concise **Learnings** and retrieves only the top-k relevant entries before each task (`charts/token_savings_measured.json`):
 
 ![Measured Token Savings](charts/token_savings_measured.png)
 
-| | ICL · GPT-5.4 | Mubit · GPT-5.4 |
-|---|---|---|
-| Input tokens per full-suite run | 43.4M | **7.2M (−83.5%)** |
-| Agg. leaderboard reward | +0.189 | **+0.190** |
+| Metric (5 verified non-BSM tasks) | ICL · GPT-5.4 | Mubit · GPT-5.4 |
+|---|---:|---:|
+| Input tokens per 5-task run | 39.05M | **7.05M (−81.9%)** |
+| Cached input tokens per 5-task run | — | **3.65M (51.8%)** |
+| 5-task upstream LLM cost / run | — | **$13.55** |
 
-The memory usually pays for itself: on 3 of 6 tasks Mubit's runs used *fewer*
-tokens than even a memoryless baseline, because one distilled lesson saves
-the agent a dozen exploration steps. On Gemini 3.7 Flash the same system runs
-22.5M tokens per suite ($18.16) — it spends extra tokens only on poker, where
-a persistent session tripled the reward for the weaker base model, and saves
-them elsewhere. Full data: [`token_savings_measured.json`](charts/token_savings_measured.json).
-
-Extrapolated over longer task sequences (calibrated so the curves reproduce
-the measured 6-task values exactly), the gap widens fast — re-reading history
-grows quadratically, retrieval grows linearly:
+Anchored to the 5 verified non-BSM tasks (`39.1M` vs `7.1M` at `N=5`), re-reading history grows quadratically while fixed-block retrieval grows linearly (`charts/token_savings_generalized.json`):
 
 ![Generalized Token Savings](charts/token_savings_generalized.png)
 
-### Cost anatomy (per stateful run, mean of 5)
+### Cost Anatomy (5 Verified Non-BSM Tasks, Mean of 5 Runs)
 
-| | Input tokens | Cached | Output tokens | Input $ | Output $ | Total |
-|---|---|---|---|---|---|---|
-| **Mubit · gemini-3.7** | 22.5M | 0 | 0.35M | $16.86 | $1.30 | **$18.16** |
-| **Mubit · gpt-5.4** | 7.2M | 3.7M (51%) | 0.32M | $9.67 | $4.81 | **$14.49** |
-| ICL · gpt-5.4 (ref.) | 43.4M | 41.6M (96%) | 0.23M | — | — | $18.39 |
+| Suite | Input tok | Explicit Cached tok | Output tok | Input $ | Output $ | 5-Task Total |
+|---|---:|---:|---:|---:|---:|---:|
+| **Mubit · Gemini 3.7 Flash** *(incl. `mubit_poker`)* | 22.36M | 0 (0.0%) | 0.28M | $16.77 | $1.07 | **$17.84** |
+| **Mubit · GPT-5.4** | 7.05M | 3.65M (51.8%) | 0.28M | $9.40 | $4.15 | **$13.55** |
+| **Mubit · GPT-5.4 Mini** | 9.99M | 6.02M (60.3%) | 0.27M | — | — | **$4.66** |
+| **Mubit · Gemini 3.5 Flash** | 26.01M | 0 (0.0%) | 0.30M | — | — | **$41.72** |
+| **Mubit · Gemini 3.1 Flash-Lite** | 14.39M | 0 (0.0%) | 0.23M | — | — | **$3.94** |
+| **Mubit · Gemini 3 Flash Preview** | 20.55M | 0 (0.0%) | 0.28M | — | — | **$11.12** |
+| **Mubit · Gemini 3.1 Pro** *(implicit-cache billing)* | 17.41M | 0 explicit | 0.29M | — | — | **$17.00** |
 
-Both suites are input-dominated — these are action-selection workloads, so the cost difference between systems comes down to how much history gets re-sent as input, not generation volume.
+Full per-task breakdowns and list rates are in [`results/cost_tables.md`](results/cost_tables.md) and [`results/suite_costs.json`](results/suite_costs.json).
+
+### Core Mubit Unit Economics (`Pure Proxy`, Opt-In `Learnings`, `payg` & `EconomicsGuard`)
+
+- **`Pure Proxy` default (`learnings_enabled: false`):** Core Mubit's **Edge Proxy** forwards production requests with **`0` modified prompt tokens** and captures telemetry asynchronously — zero prompt-token overhead.
+- **Opt-in `Learnings` (`learnings_enabled: true`):** Activated explicitly per **Workspace**, per **Task**, or via `X-Mubit-Learnings: on` (and toggled locally via `MUBIT_LEARNINGS=on|off` or `learnings_enabled=...`; omitting both defaults to **Pure Proxy** with `learnings_enabled=False`). CL-Bench assistive runs enable **Learnings** to evaluate `remember()` / `recall()` transfer.
+- **`billing_mode` (`"contract" | "payg"`):**
+  - **`contract`:** Enterprise contract accounts remain untouched on custom agreements.
+  - **`payg`:** Self-serve pay-as-you-go accounts use **zero-surcharge serverless pricing** (retiring flat `$5/1k runs` debits and `10/day` spot-check burn) paired with **`EconomicsGuard`**, which automatically skips sub-breakeven mini/nano/flash-lite baselines (e.g., `gpt-4.1-nano`, `gpt-4o-mini`, `gpt-5-mini`, `gemini-3.1-flash-lite`) from weight compilation so they remain on Tier-1 **Knowledge** / **Pure Proxy** with zero GPU spend.
 
 ---
 
 ## How Mubit Works as a CL-Bench System
 
-Each Mubit system is a subclass of CL-Bench's `ContinualLearningSystem`. The core loop:
+Each integration subclasses CL-Bench's `ContinualLearningSystem`. When **Learnings** are enabled (`learnings_enabled=True`):
 
-1. **Before each action** (`respond`): Retrieve the top-k most relevant lessons from Mubit via `recall()`, inject them into the prompt as an experience block, then call the LLM.
+1. **Before each action** (`respond`): Retrieve the top-k most relevant lessons from Mubit via `recall()`, inject them into the prompt as an experience block, then call the LLM. (When `learnings_enabled=False`, **Pure Proxy** mode passes `query.prompt` through with zero modified tokens.)
+2. **After each completed instance** (`observe`): Distill the turn/episode into a lesson (prompt + action + outcome) and store it via `remember()` with `intent="lesson"`, keyed by task-specific `upsert_key`s so **Knowledge** converges rather than duplicates.
+3. **At reset** (`reset`): Assign a fresh `run_id` inside the **Workspace** so the stateless baseline starts with isolated memory — producing a clean `r_sl` for the gain metric.
 
-2. **After each completed instance** (`observe`): Distill the turn into a lesson (prompt + action + outcome) and store it via `remember()` with `intent="lesson"`, keyed by task-specific identifiers so memory converges rather than duplicates.
+### CL-Bench System Integrations
 
-3. **At reset** (`reset`): Assign a fresh `run_id` so the stateless baseline naturally starts with no memory — producing a clean `r_sl` for the gain metric.
-
-### The adapter family
-
-| System | Used for | Memory mechanism | LLM backend |
+| System | Scope | Memory mechanism | LLM backend |
 |---|---|---|---|
-| `mubit` | core / gpt-5.4 sales, database | Lesson storage + semantic retrieval | LiteLLM (any model) |
-| `mubit_genai` | gemini-3.7 sales, database, codebase, cohort | Same memory | Native `google-genai` SDK |
-| `mubit_bsm` | BSM (both models) | + structured transmitter registry | task-dependent |
-| `mubit_poker` | poker (session-stateful variant) | + persistent session + opponent observations | LiteLLM |
-| `mubit_tuned` | gpt-5.4 poker, codebase, cohort | Minimal injection (top-2, high precision) | LiteLLM |
+| `mubit` | Core pure-memory (`gpt-5.4`, `gemini-2.5-flash` sales/db/poker) | Cross-instance **Learnings** (`remember`/`recall`, hand-reset) | LiteLLM (any model) |
+| `mubit_genai` | Structured-output pure-memory (`gemini-3.5-flash`, `3.7-flash`, `3.1-pro`) | Same cross-instance **Learnings** | Native `google-genai` SDK |
+| `mubit_tuned` | Strong models (`gpt-5.4` poker, codebase, cohort) | Minimal injection (`top_k=2`, error-to-fix quickstart, hand-reset) | LiteLLM |
+| `mubit_full` | Experimental RL + reflection (`database_exploration`) | + `record_outcome()` (positive win / negative loss signal) + periodic `reflect()` | LiteLLM |
+| `mubit_poker` *(experimental)* | Isolated session-stateful poker hybrid | 120-message rolling ICL window across hands + opt-in **Learnings** | Native `google-genai` SDK |
 
 ---
 
-## Repository structure
+## Repository Structure
 
 ```
 mubit-cl-bench/
+├── .github/workflows/ci.yml # Public-repo CI on ubuntu-latest (ruff, py_compile, pytest, analyze_results)
+├── pyproject.toml           # Python tooling & offline test/lint dependencies (pytest, ruff)
 ├── systems/
-│   ├── mubit/              # Core Mubit memory system
-│   ├── mubit_genai/        # + native Google genai structured outputs
-│   ├── mubit_bsm/          # + structured transmitter registry (BSM)
-│   ├── mubit_poker/        # + session-stateful poker variant
-│   ├── mubit_tuned/        # + minimal-injection variant for strong models
-│   └── mubit_full/         # + reinforcement + reflect()
-├── results/                # Viewer artifact JSON.gz files
-├── charts/                 # Generated charts + data (all regenerated from the submitted runs)
-├── chart_data.json         # Per-task datapoints for both submissions
+│   ├── mubit/               # Core Mubit memory integration (Pure Proxy + opt-in Learnings)
+│   ├── mubit_genai/         # Native google-genai structured outputs integration
+│   ├── mubit_tuned/         # Minimal-injection integration for frontier models
+│   ├── mubit_full/          # Outcome reinforcement + periodic reflect() integration
+│   └── mubit_poker/         # Experimental 120-turn session-stateful ICL hybrid (isolated)
+├── results/                 # Verified viewer artifacts (.json.gz), cost_tables.md, suite_costs.json
+├── charts/                  # Verified charts and token-savings JSONs
+├── chart_data.json          # Verified 5-task datapoints and cost anatomy
 ├── scripts/
-│   └── analyze_results.py
+│   ├── analyze_results.py   # Offline summary over results/*.json.gz
+│   ├── generate_charts.py   # Regenerates chart1, token_savings_{measured,generalized,by_runs}
+│   └── significance_analysis.py
+├── tests/                   # Offline hygiene, cost-reconciliation, and system unit tests
 ├── LICENSE
 └── README.md
 ```
 
 ---
 
-## Reproduction
+## Reproduction & Offline Verification
 
-### Prerequisites
+### Offline Tests & Result Analysis (No API Keys Required)
+
+```bash
+uv run --with pydantic --with pytest --with ruff ruff check .
+python3 -m py_compile systems/*/*.py scripts/*.py tests/*.py
+uv run --with pydantic --with pytest pytest -v
+python3 scripts/analyze_results.py
+```
+
+### Live CL-Bench Execution
 
 1. **Python 3.13+** and [uv](https://github.com/astral-sh/uv)
 2. **CL-Bench** cloned and installed:
@@ -222,72 +190,47 @@ mubit-cl-bench/
    cd continual-learning-bench
    uv sync --all-extras
    ```
-3. **A Mubit API key** (see below)
-4. **An LLM API key** (Gemini or OpenAI)
+3. **Install Mubit system integrations into CL-Bench:**
+   ```bash
+   CLBENCH=/path/to/continual-learning-bench
+   cp -r systems/* $CLBENCH/src/systems/
+   cd $CLBENCH && uv pip install mubit-sdk
+   ```
+4. **Configure credentials & Workspace:**
+   Sign up at **[console.mubit.ai](https://console.mubit.ai)**, create a **Workspace**, and copy your **Inference Key** (format: `mbt_<cell>_<key_id>_<secret>`):
+   ```bash
+   export GEMINI_API_KEY="your-gemini-key"      # or OPENAI_API_KEY for gpt-5.4
+   export MUBIT_API_KEY="mbt_<cell>_<key_id>_<secret>"
+   export MUBIT_ENDPOINT="https://api.mubit.ai" # default; local dev: http://127.0.0.1:3000
+   clbench setup --all
+   ```
+5. **Run a task (Workspace + `run_id` isolated per phase):**
+   Omitting `MUBIT_LEARNINGS` runs in **Pure Proxy** mode (`learnings_enabled=False`, zero SDK memory calls, zero prompt mutation). Pass `MUBIT_LEARNINGS=on` (or `--system.learnings_enabled true`) to evaluate opt-in **Learnings**:
+   ```bash
+   # Opt-in Learnings: pure cross-instance memory (minimal injection)
+   MUBIT_LEARNINGS=on clbench run exploitable_poker --schedule default \
+     --system mubit_tuned --system.model gpt-5.4 --runs 5
 
-### Install the Mubit systems into CL-Bench
+   # Pure Proxy baseline (default when MUBIT_LEARNINGS is omitted)
+   clbench run exploitable_poker --schedule default \
+     --system mubit_tuned --system.model gpt-5.4 --runs 5
 
-```bash
-CLBENCH=/path/to/continual-learning-bench
-cp -r systems/* $CLBENCH/src/systems/
-cd $CLBENCH && uv pip install mubit-sdk
-```
+   # Stateless/ICL baselines for the same task/model
+   clbench run sales_prediction --schedule default \
+     --system icl --system.model gemini-3.7-flash --runs 5
+   ```
 
-### Configure
-
-```bash
-export GEMINI_API_KEY=your-gemini-key      # or OPENAI_API_KEY for gpt-5.4
-export MUBIT_API_KEY=your-mubit-api-key
-export MUBIT_ENDPOINT=https://api.mubit.ai
-clbench setup --all
-```
-
-### Run one task (as submitted)
-
-```bash
-# gemini-3.7 sales — 5 runs, fresh memory per run group
-clbench run sales_prediction --schedule default \
-  --system mubit_genai --system.model gemini-3.7-flash --runs 5
-
-# gpt-5.4 poker — minimal-injection variant
-clbench run exploitable_poker --schedule default \
-  --system mubit_tuned --system.model gpt-5.4 --runs 5
-
-# baselines for the same task/model
-clbench run sales_prediction --schedule default \
-  --system icl --system.model gemini-3.7-flash --runs 5
-```
-
-Submitted protocol: one task at a time, sequential, a **fresh Mubit instance per task** (wipe the data dir between tasks so retrieval never crosses task boundaries).
+Submitted protocol: sequential execution per task, isolated via a fresh `run_id` per **Run** within the **Workspace** so retrieval never leaks across tasks or baseline/stateful phases.
 
 ---
 
-## CL-Bench metric: normalized gain
+## CL-Bench Metric: Normalized Gain
 
 ```
 g_b = (r̄_sf − r̄_sl) / (r_max − r̄_sl)
 ```
 
-Where `r̄_sf` is mean stateful reward, `r̄_sl` mean stateless reward, and `r_max` the maximum achievable. Gain isolates **learning from experience** from base-model capability. The leaderboard's Agg. Reward anchors each task to a fixed ICL·GPT-5.4 baseline instead.
-
----
-
-## Getting a Mubit API key
-
-The benchmark runs against a hosted Mubit instance — no local setup required.
-
-1. Sign up at **[console.mubit.ai](https://console.mubit.ai)** and create an instance.
-2. Copy your API key from the console (format: `mbt_...`).
-3. Export it before running:
-
-```bash
-export MUBIT_API_KEY="mbt_your_key_here"
-export MUBIT_ENDPOINT="https://api.mubit.ai"   # default; override only if you run your own gateway
-```
-
-The SDK picks up both variables automatically. That's the only Mubit configuration the benchmark needs.
-
----
+Where `r̄_sf` is mean stateful reward, `r̄_sl` mean stateless reward, and `r_max` the maximum achievable reward. Gain isolates **learning from experience** from base-model capability.
 
 ## Citation
 

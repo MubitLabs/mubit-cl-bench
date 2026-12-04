@@ -37,6 +37,7 @@ from ..mubit.system import (
     DEFAULT_MODEL,
     DEFAULT_TOP_K,
     MubitMemorySystem,
+    _parse_outcome,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,7 @@ class MubitFullSystem(MubitMemorySystem):
         share_scope: str = "run",
         reflect_every: int = 5,
         reinforce_retrieved: bool = True,
+        learnings_enabled: Optional[bool] = None,
     ):
         super().__init__(
             model=model,
@@ -68,6 +70,7 @@ class MubitFullSystem(MubitMemorySystem):
             system_prompt=system_prompt,
             max_tokens=max_tokens,
             share_scope=share_scope,
+            learnings_enabled=learnings_enabled,
         )
         self.reflect_every = max(int(reflect_every), 0)
         self.reinforce_retrieved = bool(reinforce_retrieved)
@@ -102,12 +105,17 @@ class MubitFullSystem(MubitMemorySystem):
         # Let the base class store the lesson + update conversation state, but
         # capture the (query, outcome) for reinforcement first, since the base
         # clears _last_query/_last_response.
-        if instance_complete and self._last_query and self.reinforce_retrieved:
+        if (
+            self.learnings_enabled
+            and instance_complete
+            and self._last_query
+            and self.reinforce_retrieved
+        ):
             self._reinforce_for_outcome(self._last_query.instance_id, content)
 
         super().observe(observation, next_query=next_query)
 
-        if instance_complete:
+        if self.learnings_enabled and instance_complete:
             self._completed_instances += 1
             if self.reflect_every and self._completed_instances % self.reflect_every == 0:
                 self._maybe_reflect()
@@ -138,17 +146,10 @@ class MubitFullSystem(MubitMemorySystem):
     def _reinforce_for_outcome(self, instance_id: Optional[str], feedback: str) -> None:
         if self._client is None or instance_id is None:
             return
-        outcome_label = "neutral"
-        c = feedback.upper()
-        if "WON" in c:
-            outcome_label = "won"
-        elif "LOST" in c:
-            outcome_label = "lost"
-        elif "TIED" in c:
-            outcome_label = "tied"
+        outcome_label = _parse_outcome(feedback) or "neutral"
         mubit_outcome = _OUTCOME_MAP.get(outcome_label, "neutral")
-        # Positive signal for wins, negative for losses, neutral otherwise.
-        signal = {"won": 0.8, "lost": 0.2, "tied": 0.5}.get(outcome_label, 0.5)
+        # Positive signal for wins, negative for losses, neutral (0.0) otherwise.
+        signal = {"won": 0.8, "lost": -0.8, "tied": 0.0}.get(outcome_label, 0.0)
         ids = self._pending_retrieved_ids.pop(instance_id, [])
         for eid in ids:
             try:

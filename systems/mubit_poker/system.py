@@ -1,18 +1,22 @@
-"""Mubit poker system — session-stateful V11 configuration.
+"""Experimental session-stateful ICL hybrid for exploitable poker.
 
-Reconstruction of the V11 "poker-session-full" system that produced +10.8%
-gain (the original lived in a /tmp clone lost to a purge; the override is
-small and fully specified in the session records).
+IMPORTANT — ISOLATED EXPERIMENTAL HYBRID (NOT PURE CROSS-INSTANCE MEMORY):
+This variant subclasses ``MubitGenAISystem`` (using the native ``google-genai``
+SDK) and combines two distinct mechanisms across poker hands:
 
-Two mechanisms combine (this was the V11 breakthrough):
-1. Implicit session memory — the model maintains conversation history ACROSS
-   hands (the parent clears it at instance boundaries; we trim instead),
-   calibrating play over the session like ICL.
-2. Explicit opponent intelligence — Mubit lessons distilled per opponent
-   (the parent's poker distiller + retrieval key, unchanged).
+1. **Rolling multi-hand ICL session window (``MAX_SESSION_MESSAGES = 120``):**
+   Unlike ``mubit`` and ``mubit_tuned`` — which reset ``self.messages = []`` at
+   every hand boundary — ``mubit_poker`` retains up to 120 raw conversation
+   messages across hand boundaries so the model adapts play via in-context
+   history.
+2. **Opt-in Mubit Learnings:** Distilled per-opponent lessons stored and
+   retrieved across hands via Mubit's ``remember()`` / ``recall()`` (or disabled
+   when ``learnings_enabled=False`` for Pure Proxy mode).
 
-The trim cap keeps context bounded: MAX_SESSION_MESSAGES most recent turns
-survive each hand boundary.
+Because retaining raw multi-hand conversation context conflates multi-turn ICL
+with cross-instance memory, ``mubit_poker`` is **excluded** from pure
+cross-instance Mubit memory comparisons. Use ``mubit`` or ``mubit_tuned`` for
+memory-only evaluation with strict hand-boundary resets.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ from ...interface import Observation, Query, observation_marks_instance_complete
 
 @register_system("mubit_poker")
 class MubitPokerSystem(MubitGenAISystem):
-    """Mubit + session-stateful conversation for exploitable poker."""
+    """Experimental hybrid: google-genai 120-message rolling ICL window + Mubit Learnings."""
 
     MAX_SESSION_MESSAGES = 120
 
@@ -37,23 +41,28 @@ class MubitPokerSystem(MubitGenAISystem):
 
         self._last_turn_feedback = content or None
 
-        # Capture episode + write lesson exactly as the parent does.
+        # Capture episode + write lesson when opt-in Learnings are enabled.
         if self._last_response is not None:
             _a = self._last_response.action
             _astr = _a.model_dump_json() if hasattr(_a, "model_dump_json") else str(_a)
             self._episode_steps.append((_astr, content))
 
-        if instance_complete and self._last_query and self._last_response:
+        if (
+            self.learnings_enabled
+            and instance_complete
+            and self._last_query
+            and self._last_response
+        ):
             self._write_lesson(self._last_query, self._last_response, content)
 
         if content:
             self._add_message("user", f"FEEDBACK: {content}")
 
         if instance_complete:
-            # V11 core difference: do NOT clear the conversation at hand
-            # boundaries — keep a rolling session window so play calibrates
-            # across hands. Memory (Mubit lessons) still injects at the start
-            # of each new hand via _at_instance_boundary.
+            # Experimental hybrid difference: do NOT clear conversation history
+            # at hand boundaries — retain a rolling window up to
+            # MAX_SESSION_MESSAGES so play adapts across hands via ICL, while
+            # Mubit Learnings (when enabled) still inject at hand boundaries.
             if len(self.messages) > self.MAX_SESSION_MESSAGES:
                 self.messages = self.messages[-self.MAX_SESSION_MESSAGES:]
             self._last_turn_feedback = None

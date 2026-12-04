@@ -11,9 +11,9 @@ general knowledge it already has adds noise. This variant:
 
 from __future__ import annotations
 
-from ...interface import Query, Response
+from ...interface import Query
 from ...registry import register_system
-from ..mubit.system import MubitMemorySystem, _detect_task
+from ..mubit.system import MubitMemorySystem
 
 
 @register_system("mubit_tuned")
@@ -27,6 +27,7 @@ class MubitTunedSystem(MubitMemorySystem):
         system_prompt: str = "",
         max_tokens=None,
         share_scope: str = "run",
+        learnings_enabled=None,
     ):
         # top_k defaults to 2 (from 6) — less noise for strong models
         super().__init__(
@@ -35,6 +36,7 @@ class MubitTunedSystem(MubitMemorySystem):
             system_prompt=system_prompt,
             max_tokens=max_tokens,
             share_scope=share_scope,
+            learnings_enabled=learnings_enabled,
         )
 
     def _codebase_quickstart(self, query: Query) -> str:

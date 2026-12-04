@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from ...interface import Query, Response
 from ...registry import register_system
 from ...usage import UsageEvent
-from ..mubit.system import DEFAULT_MODEL, MubitMemorySystem
+from ..mubit.system import MubitMemorySystem
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,7 @@ class MubitGenAISystem(MubitMemorySystem):
         max_tokens: Optional[int] = None,
         share_scope: str = "run",
         temperature: float = 0.0,
+        learnings_enabled: Optional[bool] = None,
     ):
         # Override the default model BEFORE super().__init__ so the client and
         # metadata pick it up. We pass it explicitly to avoid the base default.
@@ -58,6 +59,7 @@ class MubitGenAISystem(MubitMemorySystem):
             system_prompt=system_prompt,
             max_tokens=max_tokens,
             share_scope=share_scope,
+            learnings_enabled=learnings_enabled,
         )
         self.temperature = temperature
         self._genai_client = None
@@ -90,15 +92,28 @@ class MubitGenAISystem(MubitMemorySystem):
         """Override to use google-genai SDK with response_schema."""
         self.interaction_count += 1
 
-        retrieved = self._retrieve_lessons(query)
-        query_content = self._inject_memory(query.prompt, retrieved)
+        retrieved: list[dict[str, Any]] = []
+        if not self.learnings_enabled:
+            # Pure Proxy mode: zero modified prompt tokens, no Learnings injection.
+            query_content = query.prompt
+        elif self._at_instance_boundary:
+            retrieved = self._retrieve_lessons(query)
+            query_content = self._inject_memory(query.prompt, retrieved)
+        else:
+            query_content = query.prompt
+
+        if self._at_instance_boundary:
+            self._instance_first_prompt = query.prompt
+        self._at_instance_boundary = False
 
         self._add_message("user", query_content)
 
-        # Build the system prompt
+        # Build the system prompt (Pure Proxy omits RESPONSE_SYSTEM_PROMPT).
         from ..mubit.system import RESPONSE_SYSTEM_PROMPT
 
-        sys_parts = [RESPONSE_SYSTEM_PROMPT]
+        sys_parts: list[str] = []
+        if self.learnings_enabled:
+            sys_parts.append(RESPONSE_SYSTEM_PROMPT)
         if self.user_system_prompt:
             sys_parts.append(self.user_system_prompt)
         system_content = "\n\n".join(sys_parts)
@@ -132,6 +147,8 @@ class MubitGenAISystem(MubitMemorySystem):
             metadata={
                 "interaction_count": self.interaction_count,
                 "system_type": "mubit_genai",
+                "mode": "learnings" if self.learnings_enabled else "pure_proxy",
+                "learnings_enabled": self.learnings_enabled,
                 "model": self.model,
                 "llm_backend": "google-genai",
                 "mubit_run_id": self._run_id,
@@ -195,8 +212,9 @@ class MubitGenAISystem(MubitMemorySystem):
         if self.max_tokens:
             config["max_output_tokens"] = self.max_tokens
 
-        # The system instruction goes in a separate config field.
-        config["system_instruction"] = system_content
+        # The system instruction goes in a separate config field when non-empty.
+        if system_content:
+            config["system_instruction"] = system_content
 
         # Retry on transient API errors (503 UNAVAILABLE, 429, timeouts, etc.).
         # The genai SDK can hang indefinitely on stalled HTTP connections, so
@@ -243,9 +261,10 @@ class MubitGenAISystem(MubitMemorySystem):
                     compact = _json.dumps(original_js, separators=(",", ":"))
                     config = dict(config)
                     config.pop("response_schema", None)
+                    prefix = f"{system_content}\n\n" if system_content else ""
                     config["system_instruction"] = (
-                        system_content
-                        + "\n\nRespond with ONLY a JSON value matching this JSON "
+                        prefix
+                        + "Respond with ONLY a JSON value matching this JSON "
                         + "schema (no prose, no markdown):\n" + compact
                     )
                     continue
